@@ -6,15 +6,18 @@ SRCS = $(wildcard *.c)
 OBJS = $(SRCS:.c=.o)
 HDRS = $(wildcard *.h)
 
-.PHONY: all clean
+.PHONY: all clean format
 
 all: $(TARGET)
 
 $(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $@ $^
+	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
 
 %.o: %.c $(HDRS)
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CFLAGS) -c -o $@ $(@:.o=.c)
 
 clean:
 	rm -f $(OBJS) $(TARGET)
+
+format:
+	clang-format -i --style=WebKit $(SRCS) $(HDRS)
