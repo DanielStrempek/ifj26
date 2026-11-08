@@ -67,4 +67,8 @@ typedef struct {
     int line; // riadok v programe
 } Token;
 
+// precita zo vstupu dalsi token a ulozi ho do *token
+// vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
+int get_token(Token* token);
+
 #endif
