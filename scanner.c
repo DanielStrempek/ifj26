@@ -299,6 +299,172 @@ static int read_number(Token* token, int c)
     }
 }
 
+// stavy automatu pre retazce
+typedef enum {
+    PRAZDNY_STR,
+    PRAZDNY_STR_2,
+    STRING,
+    LOMKA,
+    VIACRIADKOVY,
+    UVODZOVKY_1,
+    UVODZOVKY_2
+} StringState;
+
+// prida znak do retazca pri chybe alokacie retazec uvolni
+static bool string_add(DString* s, char c)
+{
+    if (!dstring_add_char(s, c)) {
+        dstring_free(s);
+        return false;
+    }
+    return true;
+}
+
+// ulozi kopiu retazca do tokenu a uvolni retazec
+static int finish_string(Token* token, DString* s)
+{
+    token->type = TOKEN_STRING;
+    token->text = dstring_copy(s);
+    dstring_free(s);
+    if (token->text == NULL) {
+        return 99;
+    }
+    return 0;
+}
+
+// vypise chybu v retazci a uvolni retazec
+static int string_error(DString* s, const char* message)
+{
+    fprintf(stderr, "Lexikalna chyba na riadku %d: %s\n", line, message);
+    dstring_free(s);
+    return 1;
+}
+
+// precita retazcovy literal prva uvodzovka uz je precitana
+// vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
+static int read_string(Token* token)
+{
+    DString s;
+    if (!dstring_init(&s)) {
+        return 99;
+    }
+
+    StringState state = PRAZDNY_STR;
+
+    while (true) {
+        int c = getchar();
+
+        switch (state) {
+        case PRAZDNY_STR:
+            if (c == '"') {
+                state = PRAZDNY_STR_2;
+            } else if (c == '\\') {
+                state = LOMKA;
+            } else if (c == '\n' || c == EOF) {
+                return string_error(&s, "neukonceny retazec");
+            } else {
+                if (!string_add(&s, c)) {
+                    return 99;
+                }
+                state = STRING;
+            }
+            break;
+
+        case STRING:
+            if (c == '"') {
+                // prechod do stavu STRING_KONIEC
+                return finish_string(token, &s);
+            } else if (c == '\\') {
+                state = LOMKA;
+            } else if (c == '\n' || c == EOF) {
+                return string_error(&s, "neukonceny retazec");
+            } else {
+                if (!string_add(&s, c)) {
+                    return 99;
+                }
+            }
+            break;
+
+        case LOMKA:
+            // escape sekvenciu nahradime skutocnym znakom
+            if (c == 'n') {
+                c = '\n';
+            } else if (c == 't') {
+                c = '\t';
+            } else if (c == 'r') {
+                c = '\r';
+            } else if (c != '\\' && c != '"') {
+                return string_error(&s, "chybna escape sekvencia");
+            }
+            if (!string_add(&s, c)) {
+                return 99;
+            }
+            state = STRING;
+            break;
+
+        case PRAZDNY_STR_2:
+            if (c == '"') {
+                state = VIACRIADKOVY;
+            } else {
+                // prazdny retazec
+                ungetc(c, stdin);
+                return finish_string(token, &s);
+            }
+            break;
+
+        case VIACRIADKOVY:
+            if (c == '"') {
+                state = UVODZOVKY_1;
+            } else if (c == EOF) {
+                return string_error(&s, "neukonceny viacriadkovy retazec");
+            } else {
+                if (c == '\n') {
+                    line++;
+                }
+                if (!string_add(&s, c)) {
+                    return 99;
+                }
+            }
+            break;
+
+        case UVODZOVKY_1:
+            if (c == '"') {
+                state = UVODZOVKY_2;
+            } else if (c == EOF) {
+                return string_error(&s, "neukonceny viacriadkovy retazec");
+            } else {
+                // jedna uvodzovka patri do textu
+                if (c == '\n') {
+                    line++;
+                }
+                if (!string_add(&s, '"') || !string_add(&s, c)) {
+                    return 99;
+                }
+                state = VIACRIADKOVY;
+            }
+            break;
+
+        case UVODZOVKY_2:
+            if (c == '"') {
+                // prechod do stavu UVODZOVKY_3
+                return finish_string(token, &s);
+            } else if (c == EOF) {
+                return string_error(&s, "neukonceny viacriadkovy retazec");
+            } else {
+                // dve uvodzovky patria do textu
+                if (c == '\n') {
+                    line++;
+                }
+                if (!string_add(&s, '"') || !string_add(&s, '"') || !string_add(&s, c)) {
+                    return 99;
+                }
+                state = VIACRIADKOVY;
+            }
+            break;
+        }
+    }
+}
+
 // precita zo vstupu dalsi token a ulozi ho do *token
 // vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
 int get_token(Token* token)
@@ -337,6 +503,11 @@ int get_token(Token* token)
     // cislo alebo bodka
     if (isdigit(c) || c == '.') {
         return read_number(token, c);
+    }
+
+    // retazec
+    if (c == '"') {
+        return read_string(token);
     }
 
     // < alebo <=
