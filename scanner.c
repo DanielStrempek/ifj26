@@ -465,6 +465,84 @@ static int read_string(Token* token)
     }
 }
 
+// stavy automatu pre blokovy komentar
+typedef enum {
+    BLOK,
+    END_BLOK,
+    BLOK_LOMKA
+} CommentState;
+
+// preskoci blokovy komentar zaciatok /* uz je precitany
+// vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe
+static int skip_block_comment(void)
+{
+    CommentState state = BLOK;
+    int depth = 1;
+    bool newline = false;
+
+    while (depth > 0) {
+        int c = getchar();
+
+        if (c == EOF) {
+            fprintf(stderr, "Lexikalna chyba na riadku %d: neukonceny komentar\n", line);
+            return 1;
+        }
+        if (c == '\n') {
+            line++;
+            newline = true;
+        }
+
+        switch (state) {
+        case BLOK:
+            if (c == '*') {
+                state = END_BLOK;
+            } else if (c == '/') {
+                state = BLOK_LOMKA;
+            } else {
+                state = BLOK;
+            }
+            break;
+
+        case END_BLOK:
+            if (c == '/') {
+                depth--;
+                state = BLOK;
+            } else if (c == '*') {
+                state = END_BLOK;
+            } else {
+                state = BLOK;
+            }
+            break;
+
+        case BLOK_LOMKA:
+            if (c == '*') {
+                depth++;
+                state = BLOK;
+            } else if (c == '/') {
+                state = BLOK_LOMKA;
+            } else {
+                state = BLOK;
+            }
+            break;
+        }
+    }
+
+    // za komentarom s koncom riadku mozu byt iba medzery
+    if (newline) {
+        int c = getchar();
+        while (c == ' ') {
+            c = getchar();
+        }
+        if (c != '\n' && c != EOF) {
+            fprintf(stderr, "Lexikalna chyba na riadku %d: token za viacriadkovym komentarom\n", line);
+            return 1;
+        }
+        ungetc(c, stdin);
+    }
+
+    return 0;
+}
+
 // precita zo vstupu dalsi token a ulozi ho do *token
 // vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
 int get_token(Token* token)
@@ -474,10 +552,32 @@ int get_token(Token* token)
     token->int_value = 0;
     token->float_value = 0.0;
 
-    // medzery medzi tokenmi
+    // medzery a komentare medzi tokenmi preskocime
     int c = getchar();
-    while (c == ' ') {
-        c = getchar();
+    while (true) {
+        if (c == ' ') {
+            c = getchar();
+        } else if (c == '/') {
+            int next = getchar();
+            if (next == '/') {
+                // riadkovy komentar az po koniec riadku
+                while (c != '\n' && c != EOF) {
+                    c = getchar();
+                }
+            } else if (next == '*') {
+                int result = skip_block_comment();
+                if (result != 0) {
+                    return result;
+                }
+                c = getchar();
+            } else {
+                // delenie
+                ungetc(next, stdin);
+                break;
+            }
+        } else {
+            break;
+        }
     }
 
     token->line = line;
