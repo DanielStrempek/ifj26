@@ -543,6 +543,13 @@ static int skip_block_comment(void)
     return 0;
 }
 
+// vypise chybu v @main
+static int at_main_error(void)
+{
+    fprintf(stderr, "Lexikalna chyba na riadku %d: za '@' musi nasledovat main\n", line);
+    return 1;
+}
+
 // precita zo vstupu dalsi token a ulozi ho do *token
 // vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
 int get_token(Token* token)
@@ -608,6 +615,34 @@ int get_token(Token* token)
     // retazec
     if (c == '"') {
         return read_string(token);
+    }
+
+    // @main
+    if (c == '@') {
+        // stav MAIN
+        if (getchar() != 'm') {
+            return at_main_error();
+        }
+        // stav MAIN_1
+        if (getchar() != 'a') {
+            return at_main_error();
+        }
+        // stav MAIN_2
+        if (getchar() != 'i') {
+            return at_main_error();
+        }
+        // stav MAIN_3
+        if (getchar() != 'n') {
+            return at_main_error();
+        }
+        // stav MAIN_4 za @main nesmie pokracovat meno
+        c = getchar();
+        if (isalpha(c) || isdigit(c) || c == '_') {
+            return at_main_error();
+        }
+        ungetc(c, stdin);
+        token->type = TOKEN_AT_MAIN;
+        return 0;
     }
 
     // < alebo <=
