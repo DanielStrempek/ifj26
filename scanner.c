@@ -6,7 +6,9 @@
 #include "dstring.h"
 
 #include <ctype.h>
+#include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // cislo aktualneho riadku vstupu
@@ -91,6 +93,212 @@ static int read_word(Token* token, int c)
     return 0;
 }
 
+// stavy automatu pre cisla
+typedef enum {
+    CELE_CISLO,
+    NULA,
+    NEPLATNE,
+    DOT,
+    NEPL_DES,
+    DESATINNE,
+    PODCIARK_DES,
+    NEPL_EXP,
+    NEPL_EXP_2,
+    EXP,
+    PODCIARK_EXP,
+    PRIPONA
+} NumberState;
+
+// ulozi cele cislo z retazca do tokenu a uvolni retazec
+static int finish_int(Token* token, DString* s)
+{
+    token->type = TOKEN_INT;
+    token->int_value = strtoll(s->data, NULL, 10);
+    dstring_free(s);
+    return 0;
+}
+
+// ulozi desatinne cislo z retazca do tokenu a uvolni retazec
+static int finish_float(Token* token, DString* s)
+{
+    token->type = TOKEN_FLOAT;
+    token->float_value = strtod(s->data, NULL);
+    dstring_free(s);
+    return 0;
+}
+
+// vypise chybu v zapise cisla a uvolni retazec
+static int number_error(DString* s)
+{
+    fprintf(stderr, "Lexikalna chyba na riadku %d: chybny zapis cisla\n", line);
+    dstring_free(s);
+    return 1;
+}
+
+// precita cele alebo desatinne cislo alebo bodku prvy znak c uz je precitany
+// vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
+static int read_number(Token* token, int c)
+{
+    DString s;
+    if (!dstring_init(&s)) {
+        return 99;
+    }
+
+    // pociatocny stav podla prveho znaku
+    NumberState state;
+    if (c == '0') {
+        state = NULA;
+    } else if (c == '.') {
+        state = DOT;
+    } else {
+        state = CELE_CISLO;
+    }
+
+    while (true) {
+        // znak do textu cisla okrem _ a pripony d D
+        if (c != '_' && c != 'd' && c != 'D') {
+            if (!dstring_add_char(&s, c)) {
+                dstring_free(&s);
+                return 99;
+            }
+        }
+
+        c = getchar();
+
+        switch (state) {
+        case CELE_CISLO:
+            if (isdigit(c)) {
+                state = CELE_CISLO;
+            } else if (c == '_') {
+                state = NEPLATNE;
+            } else if (c == '.') {
+                state = NEPL_DES;
+            } else if (c == 'e' || c == 'E') {
+                state = NEPL_EXP;
+            } else {
+                ungetc(c, stdin);
+                return finish_int(token, &s);
+            }
+            break;
+
+        case NULA:
+            if (isdigit(c) || c == '_') {
+                // prechod do stavu CHYBA
+                return number_error(&s);
+            } else if (c == '.') {
+                state = NEPL_DES;
+            } else if (c == 'e' || c == 'E') {
+                state = NEPL_EXP;
+            } else {
+                ungetc(c, stdin);
+                return finish_int(token, &s);
+            }
+            break;
+
+        case NEPLATNE:
+            if (c == '_') {
+                state = NEPLATNE;
+            } else if (isdigit(c)) {
+                state = CELE_CISLO;
+            } else {
+                return number_error(&s);
+            }
+            break;
+
+        case DOT:
+            if (isdigit(c)) {
+                state = DESATINNE;
+            } else {
+                // samotna bodka
+                ungetc(c, stdin);
+                dstring_free(&s);
+                token->type = TOKEN_DOT;
+                return 0;
+            }
+            break;
+
+        case NEPL_DES:
+            if (isdigit(c)) {
+                state = DESATINNE;
+            } else {
+                return number_error(&s);
+            }
+            break;
+
+        case DESATINNE:
+            if (isdigit(c)) {
+                state = DESATINNE;
+            } else if (c == '_') {
+                state = PODCIARK_DES;
+            } else if (c == 'e' || c == 'E') {
+                state = NEPL_EXP;
+            } else if (c == 'd' || c == 'D') {
+                state = PRIPONA;
+            } else {
+                ungetc(c, stdin);
+                return finish_float(token, &s);
+            }
+            break;
+
+        case PODCIARK_DES:
+            if (c == '_') {
+                state = PODCIARK_DES;
+            } else if (isdigit(c)) {
+                state = DESATINNE;
+            } else {
+                return number_error(&s);
+            }
+            break;
+
+        case NEPL_EXP:
+            if (c == '+' || c == '-') {
+                state = NEPL_EXP_2;
+            } else if (isdigit(c)) {
+                state = EXP;
+            } else {
+                return number_error(&s);
+            }
+            break;
+
+        case NEPL_EXP_2:
+            if (isdigit(c)) {
+                state = EXP;
+            } else {
+                return number_error(&s);
+            }
+            break;
+
+        case EXP:
+            if (isdigit(c)) {
+                state = EXP;
+            } else if (c == '_') {
+                state = PODCIARK_EXP;
+            } else if (c == 'd' || c == 'D') {
+                state = PRIPONA;
+            } else {
+                ungetc(c, stdin);
+                return finish_float(token, &s);
+            }
+            break;
+
+        case PODCIARK_EXP:
+            if (c == '_') {
+                state = PODCIARK_EXP;
+            } else if (isdigit(c)) {
+                state = EXP;
+            } else {
+                return number_error(&s);
+            }
+            break;
+
+        case PRIPONA:
+            // z pripony nevedie ziadna sipka
+            ungetc(c, stdin);
+            return finish_float(token, &s);
+        }
+    }
+}
+
 // precita zo vstupu dalsi token a ulozi ho do *token
 // vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
 int get_token(Token* token)
@@ -124,6 +332,11 @@ int get_token(Token* token)
     // identifikator alebo klucove slovo
     if (isalpha(c) || c == '_') {
         return read_word(token, c);
+    }
+
+    // cislo alebo bodka
+    if (isdigit(c) || c == '.') {
+        return read_number(token, c);
     }
 
     // < alebo <=
@@ -193,8 +406,6 @@ int get_token(Token* token)
         token->type = TOKEN_COLON;
     } else if (c == ';') {
         token->type = TOKEN_SEMICOLON;
-    } else if (c == '.') {
-        token->type = TOKEN_DOT;
     } else {
         fprintf(stderr, "Lexikalna chyba na riadku %d: neznamy znak '%c'\n", line, c);
         return 1;
