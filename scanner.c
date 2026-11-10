@@ -4,6 +4,7 @@
 
 #include "scanner.h"
 #include "dstring.h"
+#include "stack.h"
 
 #include <ctype.h>
 #include <stdbool.h>
@@ -13,6 +14,12 @@
 
 // cislo aktualneho riadku vstupu
 static int line = 1;
+
+// spodna vrstva je na zaciatku fyzickeho riadku
+static bool at_line_start = true;
+
+// pocet medzier na zaciatku aktualneho riadku
+static int line_indent = 0;
 
 // zisti ci je slovo klucove slovo a vrati jeho typ tokenu
 // ak to nie je klucove slovo vrati TOKEN_IDENTIFIER
@@ -550,19 +557,33 @@ static int at_main_error(void)
     return 1;
 }
 
-// precita zo vstupu dalsi token a ulozi ho do *token
+// spodna vrstva precita dalsi token bez INDENT a DEDENT
 // vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
-int get_token(Token* token)
+static int read_token(Token* token)
 {
     // vynulujeme token
     token->text = NULL;
     token->int_value = 0;
     token->float_value = 0.0;
 
-    // medzery a komentare medzi tokenmi preskocime
     int c = getchar();
+
+    // medzery na zaciatku riadku urcuju odsadenie
+    bool tab = false;
+    if (at_line_start) {
+        line_indent = 0;
+        while (c == ' ' || c == '\t') {
+            if (c == '\t') {
+                tab = true;
+            }
+            line_indent++;
+            c = getchar();
+        }
+    }
+
+    // medzery a komentare medzi tokenmi preskocime
     while (true) {
-        if (c == ' ') {
+        if (c == ' ' || c == '\t') {
             c = getchar();
         } else if (c == '/') {
             int next = getchar();
@@ -587,6 +608,15 @@ int get_token(Token* token)
         }
     }
 
+    // tabulator na zaciatku neprazdneho riadku
+    if (c != '\n' && c != EOF) {
+        if (tab) {
+            fprintf(stderr, "Lexikalna chyba na riadku %d: tabulator v odsadeni\n", line);
+            return 1;
+        }
+        at_line_start = false;
+    }
+
     token->line = line;
 
     // koniec suboru
@@ -599,6 +629,7 @@ int get_token(Token* token)
     if (c == '\n') {
         token->type = TOKEN_EOL;
         line++;
+        at_line_start = true;
         return 0;
     }
 
@@ -717,4 +748,176 @@ int get_token(Token* token)
         return 1;
     }
     return 0;
+}
+
+// zasobnik urovni odsadenia
+static IntStack indents;
+static bool indents_ready = false;
+
+// pocet DEDENT tokenov ktore este treba vratit
+static int pending_dedents = 0;
+
+// odlozeny token
+static Token saved;
+static bool have_saved = false;
+
+// nasledujuci token je prvy na logickom riadku
+static bool line_start = true;
+
+// nastavi token bez hodnoty zadaneho typu
+static void simple_token(Token* token, TokenType type)
+{
+    token->type = type;
+    token->text = NULL;
+    token->int_value = 0;
+    token->float_value = 0.0;
+    token->line = line;
+}
+
+// odlozi token a namiesto neho vrati token zadaneho typu
+static void save_token(Token* token, TokenType type)
+{
+    saved = *token;
+    have_saved = true;
+    token->type = type;
+    token->text = NULL;
+    token->int_value = 0;
+    token->float_value = 0.0;
+}
+
+// porovna odsadenie riadku s vrchom zasobnika
+// vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
+static int compare_indent(Token* token)
+{
+    // rovnake odsadenie
+    if (line_indent == stack_top(&indents)) {
+        return 0;
+    }
+
+    // vacsie odsadenie zacina blok
+    if (line_indent > stack_top(&indents)) {
+        if (!stack_push(&indents, line_indent)) {
+            free(token->text);
+            return 99;
+        }
+        save_token(token, TOKEN_INDENT);
+        return 0;
+    }
+
+    // mensie odsadenie konci jeden alebo viac blokov
+    int dedents = 0;
+    while (stack_top(&indents) > line_indent) {
+        stack_pop(&indents);
+        dedents++;
+    }
+    if (stack_top(&indents) != line_indent) {
+        fprintf(stderr, "Lexikalna chyba na riadku %d: odsadenie nesedi so ziadnym blokom\n", token->line);
+        free(token->text);
+        return 1;
+    }
+    pending_dedents = dedents - 1;
+    save_token(token, TOKEN_DEDENT);
+    return 0;
+}
+
+// na konci suboru vrati EOL a DEDENT pre vsetky otvorene bloky
+static int finish_file(Token* token)
+{
+    // pocet otvorenych blokov
+    int dedents = 0;
+    while (stack_top(&indents) > 0) {
+        stack_pop(&indents);
+        dedents++;
+    }
+    stack_free(&indents);
+    indents_ready = false;
+
+    // posledny riadok bez znaku konca riadku
+    if (!line_start) {
+        line_start = true;
+        pending_dedents = dedents;
+        save_token(token, TOKEN_EOL);
+        return 0;
+    }
+
+    if (dedents > 0) {
+        pending_dedents = dedents - 1;
+        save_token(token, TOKEN_DEDENT);
+    }
+    return 0;
+}
+
+// horna vrstva prida INDENT a DEDENT podla odsadenia
+// vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
+static int next_token(Token* token)
+{
+    // krok 1 dlzene DEDENT
+    if (pending_dedents > 0) {
+        pending_dedents--;
+        simple_token(token, TOKEN_DEDENT);
+        return 0;
+    }
+
+    // krok 2 odlozeny token
+    if (have_saved) {
+        *token = saved;
+        have_saved = false;
+        return 0;
+    }
+
+    // zasobnik pripravime pred prvym citanim
+    if (!indents_ready) {
+        if (!stack_init(&indents)) {
+            return 99;
+        }
+        indents_ready = true;
+        if (!stack_push(&indents, 0)) {
+            return 99;
+        }
+    }
+
+    while (true) {
+        // krok 3 token zo spodnej vrstvy
+        int result = read_token(token);
+        if (result != 0) {
+            return result;
+        }
+
+        // prazdny riadok alebo riadok iba s komentarom
+        if (token->type == TOKEN_EOL && line_start) {
+            continue;
+        }
+
+        if (token->type == TOKEN_EOL) {
+            line_start = true;
+            return 0;
+        }
+
+        if (token->type == TOKEN_EOF) {
+            return finish_file(token);
+        }
+
+        // krok 4 token nie je prvy na riadku
+        if (!line_start) {
+            return 0;
+        }
+
+        // krok 5 prvy token riadku porovname so zasobnikom
+        line_start = false;
+        return compare_indent(token);
+    }
+}
+
+// precita zo vstupu dalsi token a ulozi ho do *token
+// vrati 0 ak je vsetko v poriadku 1 pri lexikalnej chybe 99 pri chybe alokacie pamate
+int get_token(Token* token)
+{
+    int result = next_token(token);
+
+    // pri chybe uvolnime zasobnik
+    if (result != 0 && indents_ready) {
+        stack_free(&indents);
+        indents_ready = false;
+    }
+    return result;
 }
