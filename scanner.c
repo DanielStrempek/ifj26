@@ -21,6 +21,9 @@ static bool at_line_start = true;
 // pocet medzier na zaciatku aktualneho riadku
 static int line_indent = 0;
 
+// token je prvy na fyzickom riadku
+static bool first_on_line = false;
+
 // zisti ci je slovo klucove slovo a vrati jeho typ tokenu
 // ak to nie je klucove slovo vrati TOKEN_IDENTIFIER
 static TokenType keyword_type(const char* word)
@@ -565,6 +568,7 @@ static int read_token(Token* token)
     token->text = NULL;
     token->int_value = 0;
     token->float_value = 0.0;
+    first_on_line = false;
 
     int c = getchar();
 
@@ -614,6 +618,8 @@ static int read_token(Token* token)
             fprintf(stderr, "Lexikalna chyba na riadku %d: tabulator v odsadeni\n", line);
             return 1;
         }
+        first_on_line = at_line_start;
+        at_line_start = false;
         at_line_start = false;
     }
 
@@ -764,6 +770,9 @@ static bool have_saved = false;
 // nasledujuci token je prvy na logickom riadku
 static bool line_start = true;
 
+// pocet otvorenych zatvoriek
+static int paren_depth = 0;
+
 // nastavi token bez hodnoty zadaneho typu
 static void simple_token(Token* token, TokenType type)
 {
@@ -831,6 +840,7 @@ static int finish_file(Token* token)
     }
     stack_free(&indents);
     indents_ready = false;
+    paren_depth = 0;
 
     // posledny riadok bez znaku konca riadku
     if (!line_start) {
@@ -886,6 +896,32 @@ static int next_token(Token* token)
         // prazdny riadok alebo riadok iba s komentarom
         if (token->type == TOKEN_EOL && line_start) {
             continue;
+        }
+
+        // koniec riadku vo vnutri zatvoriek
+        if (token->type == TOKEN_EOL && paren_depth > 0) {
+            continue;
+        }
+
+        // riadok vo vnutri zatvoriek musi byt odsadeny viac ako zaciatok logickeho riadku
+        if (paren_depth > 0 && first_on_line) {
+            bool ok = line_indent > stack_top(&indents);
+            // zatvaracia zatvorka moze byt na urovni zaciatku
+            if (token->type == TOKEN_RPAREN && line_indent == stack_top(&indents)) {
+                ok = true;
+            }
+            if (!ok) {
+                fprintf(stderr, "Lexikalna chyba na riadku %d: malo odsadeny riadok v zatvorkach\n", token->line);
+                free(token->text);
+                return 1;
+            }
+        }
+
+        // pocitadlo zatvoriek
+        if (token->type == TOKEN_LPAREN) {
+            paren_depth++;
+        } else if (token->type == TOKEN_RPAREN && paren_depth > 0) {
+            paren_depth--;
         }
 
         if (token->type == TOKEN_EOL) {
