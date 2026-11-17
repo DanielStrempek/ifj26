@@ -10,5 +10,6 @@ int main(void)
 {
     gen_init();
     gen_all_builtins();
+    gen_entry("main");
     return 0;
 }

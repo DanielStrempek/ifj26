@@ -6,6 +6,7 @@
 #define GENERATOR_H
 
 void gen_init(void);
+void gen_entry(const char *main_name);
 
 void gen_builtin_readInt(void);
 void gen_builtin_readDouble(void);
@@ -15,7 +16,7 @@ void gen_builtin_toInt(void);
 void gen_builtin_strLength(void);
 void gen_builtin_chr(void);
 void gen_builtin_ord(void);
-void gen_builtin_substr(void);
+void gen_builtin_subStr(void);
 void gen_builtin_toStr(void);
 
 void gen_all_builtins(void);
