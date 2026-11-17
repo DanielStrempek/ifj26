@@ -28,6 +28,10 @@ typedef enum {
     TOKEN_KW_VAL,
     TOKEN_KW_VAR,
     TOKEN_KW_WHILE,
+    TOKEN_KW_BOOLEAN,
+    TOKEN_KW_FALSE,
+    TOKEN_KW_FOR,
+    TOKEN_KW_TRUE,
     TOKEN_AT_MAIN, // @main
 
     // operatory
@@ -41,6 +45,9 @@ typedef enum {
     TOKEN_LESS_EQUAL,
     TOKEN_GREATER,
     TOKEN_GREATER_EQUAL,
+    TOKEN_NOT,
+    TOKEN_AND,
+    TOKEN_OR,
 
     // stavebne znaky
     TOKEN_ASSIGN,
@@ -50,6 +57,7 @@ typedef enum {
     TOKEN_COLON,
     TOKEN_SEMICOLON,
     TOKEN_DOT,
+    TOKEN_ARROW,
 
     // neviditelne
     TOKEN_EOL, // koniec riadku
