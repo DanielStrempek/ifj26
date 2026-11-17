@@ -56,6 +56,14 @@ static TokenType keyword_type(const char* word)
         return TOKEN_KW_VAR;
     } else if (strcmp(word, "while") == 0) {
         return TOKEN_KW_WHILE;
+    } else if (strcmp(word, "Boolean") == 0) {
+        return TOKEN_KW_BOOLEAN;
+    } else if (strcmp(word, "false") == 0) {
+        return TOKEN_KW_FALSE;
+    } else if (strcmp(word, "for") == 0) {
+        return TOKEN_KW_FOR;
+    } else if (strcmp(word, "true") == 0) {
+        return TOKEN_KW_TRUE;
     } else {
         return TOKEN_IDENTIFIER;
     }
@@ -687,6 +695,8 @@ static int read_token(Token* token)
         c = getchar();
         if (c == '=') {
             token->type = TOKEN_LESS_EQUAL;
+        } else if (c == '-') {
+            token->type = TOKEN_ARROW;
         } else {
             ungetc(c, stdin);
             token->type = TOKEN_LESS;
@@ -718,13 +728,37 @@ static int read_token(Token* token)
         return 0;
     }
 
-    // !=
+    // ! alebo !=
     if (c == '!') {
         c = getchar();
         if (c == '=') {
             token->type = TOKEN_NOT_EQUAL;
         } else {
-            fprintf(stderr, "Lexikalna chyba na riadku %d: za '!' musi nasledovat '='\n", line);
+            ungetc(c, stdin);
+            token->type = TOKEN_NOT;
+        }
+        return 0;
+    }
+
+    // && (samotny & nie je platny token)
+    if (c == '&') {
+        c = getchar();
+        if (c == '&') {
+            token->type = TOKEN_AND;
+        } else {
+            fprintf(stderr, "Lexikalna chyba na riadku %d: za '&' musi nasledovat '&'\n", line);
+            return 1;
+        }
+        return 0;
+    }
+
+    // || (samotny | nie je platny token)
+    if (c == '|') {
+        c = getchar();
+        if (c == '|') {
+            token->type = TOKEN_OR;
+        } else {
+            fprintf(stderr, "Lexikalna chyba na riadku %d: za '|' musi nasledovat '|'\n", line);
             return 1;
         }
         return 0;
