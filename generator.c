@@ -287,6 +287,12 @@ static int g_err = 0;            // kod internej chyby (0 = OK, 99 = chyba)
 static int g_label = 0;          // pocitadlo pre generovanie unikatnych navesti
 static int g_var_next = 0;       // pocitadlo lokalnych premennych (LF@%v0, LF@%v1, ..) v ramci funkcie
 static int g_func_id = 0;        // unikatne cislo aktualnej funkcie
+static AstType g_ret_type = AST_TYPE_NONE; // navratovy typ prave generovanej funkcie
+
+static void gen_expr(const AstNode* n);
+static void gen_stmt(const AstNode* n);
+
+
 
 // Otvori novy rozsah platnosti ulozenim aktualneho poctu premennych na zasobnik znaciek
 static void scope_enter(void)
@@ -329,6 +335,216 @@ static void sym_define(const char* name, const char* loc, AstType type)
     s->name = name;
     snprintf(s->loc, sizeof s->loc, "%s", loc);
     s->type = type;
+}
+
+// Najde premennu od najvnutornejsieho rozsahu smerom von
+static Sym* sym_find(const char* name)
+{
+    for (size_t i = g_nsyms; i > 0; i--) {
+        if (strcmp(g_syms[i - 1].name, name) == 0)
+            return &g_syms[i - 1];
+    }
+    return NULL;
+}
+
+// Vyhlada uzivatelsku funkciu v tabulke signatur podla mena
+static const FuncSig* func_find(const char* name)
+{
+    for (size_t i = 0; i < g_nfuncs; i++) {
+        if (strcmp(g_funcs[i].name, name) == 0)
+            return &g_funcs[i];
+    }
+    return NULL;
+}
+
+// Vrati navratovy typ vstavanej funkcie, alebo AST_TYPE_NONE pre vlastne funkcie
+static AstType builtin_ret(const char* name)
+{
+    if (!strcmp(name, "readInt") || !strcmp(name, "toInt") || !strcmp(name, "strLength") || !strcmp(name, "ord"))
+        return AST_TYPE_INT;
+    if (!strcmp(name, "readDouble"))
+        return AST_TYPE_DOUBLE;
+    if (!strcmp(name, "readLine") || !strcmp(name, "toStr") || !strcmp(name, "subStr") || !strcmp(name, "chr"))
+        return AST_TYPE_STRING;
+    if (!strcmp(name, "print"))
+        return AST_TYPE_UNIT;
+    return AST_TYPE_NONE;
+}
+
+// Typ vyrazu: preferuje inferred_type zo semantickej analyzy, inak ho dopocita
+static AstType expr_type(const AstNode* n)
+{
+    if (!n)
+        return AST_TYPE_NONE;
+    if (n->inferred_type != AST_TYPE_NONE)
+        return n->inferred_type;
+    switch (n->kind) {
+    case AST_LITERAL:
+        return n->as.literal.type;
+    case AST_IDENTIFIER: {
+        const Sym* s = sym_find(n->as.identifier.name);
+        return s ? s->type : AST_TYPE_NONE;
+    }
+    case AST_CALL: {
+        const FuncSig* f = func_find(n->as.call.callee);
+        if (f && f->ret != AST_TYPE_NONE)
+            return f->ret;
+        return builtin_ret(n->as.call.callee);
+    }
+    case AST_UNARY:
+        return n->as.unary.op == OP_NOT ? AST_TYPE_BOOL : expr_type(n->as.unary.operand);
+    case AST_BINARY: {
+        AstOp op = n->as.binary.op;
+        if (op == OP_ADD || op == OP_SUB || op == OP_MUL || op == OP_DIV) {
+            AstType l = expr_type(n->as.binary.left);
+            AstType r = expr_type(n->as.binary.right);
+            if (l == AST_TYPE_DOUBLE || r == AST_TYPE_DOUBLE)
+                return AST_TYPE_DOUBLE;
+            return l != AST_TYPE_NONE ? l : r;
+        }
+        return AST_TYPE_BOOL;
+    }
+    default:
+        return AST_TYPE_NONE;
+    }
+}
+
+// Implicitna konverzia Int -> Double (hodnota je na vrchole zasobnika)
+static void coerce(AstType from, AstType to)
+{
+    if (to == AST_TYPE_DOUBLE && from == AST_TYPE_INT)
+        puts("INT2FLOATS");
+}
+
+// Vypise retazcovu konstantu IFJcode26 vcitane escape sekvencii
+static void print_string_const(const char* s)
+{
+    printf("string@");
+    for (const unsigned char* p = (const unsigned char*)(s ? s : ""); *p; p++) {
+        if (*p <= 32 || *p == 35 || *p == 92 || *p >= 127)
+            printf("\\%03d", *p);
+        else
+            putchar(*p);
+    }
+}
+
+// Vlozi hodnotu literalu
+static void gen_literal(const AstNode* n)
+{
+    switch (n->as.literal.type) {
+    case AST_TYPE_INT:
+        printf("PUSHS int@%" PRId64 "\n", n->as.literal.value.int_value);
+        break;
+    case AST_TYPE_DOUBLE:
+        printf("PUSHS float@%a\n", n->as.literal.value.double_value);
+        break;
+    case AST_TYPE_BOOL:
+        printf("PUSHS bool@%s\n", n->as.literal.value.bool_value ? "true" : "false");
+        break;
+    case AST_TYPE_STRING:
+        printf("PUSHS ");
+        print_string_const(n->as.literal.value.string_value);
+        putchar('\n');
+        break;
+    case AST_TYPE_UNIT:
+        puts("PUSHS nil@nil");
+        break;
+    default:
+        g_err = 99;
+    }
+}
+
+// Vyhodnoti vyraz a jeho hodnotu necha na vrchole zasobnika
+static void gen_expr(const AstNode* n)
+{
+    if (!n) {
+        g_err = 99;
+        return;
+    }
+    switch (n->kind) {
+    case AST_LITERAL:
+        gen_literal(n);
+        break;
+    case AST_IDENTIFIER: {
+        const Sym* s = sym_find(n->as.identifier.name);
+        if (!s) {
+            g_err = 99;
+            return;
+        }
+        printf("PUSHS %s\n", s->loc);
+        break;
+    }
+    default:
+        g_err = 99;
+    }
+}
+
+// Zahodi vysledok vyrazu pouziteho ako prikaz
+static void gen_discard(const AstNode* e)
+{
+    gen_expr(e);
+    puts("POPS GF@%t1");
+}
+
+// Vygeneruje kod pre jeden prikaz
+static void gen_stmt(const AstNode* n)
+{
+    if (!n) {
+        g_err = 99;
+        return;
+    }
+    switch (n->kind) {
+    case AST_BLOCK:
+        scope_enter();
+        for (size_t i = 0; i < n->as.block.statements.count; i++)
+            gen_stmt(n->as.block.statements.items[i]);
+        scope_leave();
+        break;
+    case AST_VAR_DECL: {
+        AstType dt = n->as.var_decl.declared_type;
+        AstType it = expr_type(n->as.var_decl.initializer);
+        gen_expr(n->as.var_decl.initializer);
+        if (dt == AST_TYPE_DOUBLE)
+            coerce(it, dt);
+        char loc[32];
+        snprintf(loc, sizeof loc, "LF@%%v%d", g_var_next++);
+        printf("POPS %s\n", loc);
+        sym_define(n->as.var_decl.name, loc, dt != AST_TYPE_NONE ? dt : it);
+        break;
+    }
+    case AST_ASSIGN: {
+        const Sym* s = sym_find(n->as.assign.name);
+        if (!s) {
+            g_err = 99;
+            return;
+        }
+        gen_expr(n->as.assign.value);
+        coerce(expr_type(n->as.assign.value), s->type);
+        printf("POPS %s\n", s->loc);
+        break;
+    }
+    case AST_RETURN:
+        if (n->as.return_stmt.value) {
+            gen_expr(n->as.return_stmt.value);
+            if (g_ret_type == AST_TYPE_UNIT) {
+                puts("POPS GF@%t1");
+            } else {
+                coerce(expr_type(n->as.return_stmt.value), g_ret_type);
+                puts("POPS LF@%retval");
+            }
+        }
+        printf("JUMP $$ret%d\n", g_func_id);
+        break;
+    case AST_EXPR_STMT:
+        gen_discard(n->as.expr_stmt.expression);
+        break;
+    case AST_LITERAL:
+    case AST_IDENTIFIER:
+        gen_discard(n);
+        break;
+    default:
+        g_err = 99;
+    }
 }
 
 static size_t count_decls(const AstNode* n);
@@ -380,12 +596,33 @@ static size_t count_decls(const AstNode* n)
     }
 }
 
+static void gen_result_stmt(const AstNode* n)
+{
+    const AstNode* e = n;
+    if (n->kind == AST_EXPR_STMT)
+        e = n->as.expr_stmt.expression;
+
+    int is_value = (e->kind == AST_LITERAL || e->kind == AST_IDENTIFIER);
+    if (!is_value) {
+        gen_stmt(n);
+        return;
+    }
+    gen_expr(e);
+    if (g_ret_type == AST_TYPE_UNIT) {
+        puts("POPS GF@%t1");
+    } else {
+        coerce(expr_type(e), g_ret_type);
+        puts("POPS LF@%retval");
+    }
+}
+
 // Vygeneruje kompletny kod jednej uzivatelskej funkcie:
 // prolog (LABEL, PUSHFRAME, DEFVAR LF@%retval a vsetkych LF@%v*)
 // registraciu parametrov LF@%arg1..%argN a epilog ($$ret<id>, POPFRAME, RETURN)
 static void gen_function(const AstNode* f)
 {
     const AstNode* body = f->as.function.body;
+    g_ret_type = f->as.function.return_type;
     g_func_id = ++g_label;
     g_var_next = 0;
     size_t nvars = count_decls(body);
@@ -404,8 +641,23 @@ static void gen_function(const AstNode* f)
         snprintf(loc, sizeof loc, "LF@%%arg%zu", i + 1);
         sym_define(p->as.param.name, loc, p->as.param.type);
     }
+    if (body) {
+        if (body->kind == AST_BLOCK) {
+            scope_enter();
+            size_t cnt = body->as.block.statements.count;
+            for (size_t i = 0; i + 1 < cnt; i++)
+                gen_stmt(body->as.block.statements.items[i]);
+            if (cnt > 0)
+                gen_result_stmt(body->as.block.statements.items[cnt - 1]);
+            scope_leave();
+        } else {
+            gen_result_stmt(body);
+        }
+    }
     scope_leave();
 
+    if ((size_t)g_var_next != nvars)
+        g_err = 99;
     printf("LABEL $$ret%d\n", g_func_id);
     puts("POPFRAME");
     puts("RETURN");
