@@ -291,6 +291,7 @@ static AstType g_ret_type = AST_TYPE_NONE; // navratovy typ prave generovanej fu
 
 static void gen_expr(const AstNode* n);
 static void gen_stmt(const AstNode* n);
+static void gen_call(const AstNode* n, int want_value);
 
 // Otvori novy rozsah platnosti ulozenim aktualneho poctu premennych na zasobnik znaciek
 static void scope_enter(void)
@@ -550,6 +551,30 @@ static void gen_binary(const AstNode* n)
     }
 }
 
+// volanie funkcie, argumenty sa najprv vyhodnotia na zasobnik,
+// az potom sa vytvori docasny ramec, aby ho vnorene volania neprepisali
+static void gen_call(const AstNode* n, int want_value)
+{
+    const char* name = n->as.call.callee;
+    const FuncSig* f = func_find(name);
+    size_t argc = n->as.call.args.count;
+
+    for (size_t i = 0; i < argc; i++) {
+        const AstNode* arg = n->as.call.args.items[i];
+        gen_expr(arg);
+        if (f && i < f->nparams)
+            coerce(expr_type(arg), f->ptypes[i]);
+    }
+    puts("CREATEFRAME");
+    for (size_t i = 1; i <= argc; i++)
+        printf("DEFVAR TF@%%arg%zu\n", i);
+    for (size_t i = argc; i >= 1; i--)
+        printf("POPS TF@%%arg%zu\n", i);
+    printf("CALL $%s\n", name);
+    if (want_value)
+        puts("PUSHS TF@%retval");
+}
+
 // Vyhodnoti vyraz a jeho hodnotu necha na vrchole zasobnika
 static void gen_expr(const AstNode* n)
 {
@@ -570,6 +595,9 @@ static void gen_expr(const AstNode* n)
         printf("PUSHS %s\n", s->loc);
         break;
     }
+    case AST_CALL:
+        gen_call(n, 1);
+        break;
     case AST_UNARY:
         gen_unary(n);
         break;
@@ -584,8 +612,12 @@ static void gen_expr(const AstNode* n)
 // Zahodi vysledok vyrazu pouziteho ako prikaz
 static void gen_discard(const AstNode* e)
 {
-    gen_expr(e);
-    puts("POPS GF@%t1");
+    if (e->kind == AST_CALL) {
+        gen_call(e, 0);
+    } else {
+        gen_expr(e);
+        puts("POPS GF@%t1");
+    }
 }
 
 // Vygeneruje kod pre jeden prikaz
@@ -640,6 +672,7 @@ static void gen_stmt(const AstNode* n)
     case AST_EXPR_STMT:
         gen_discard(n->as.expr_stmt.expression);
         break;
+    case AST_CALL:
     case AST_BINARY:
     case AST_UNARY:
     case AST_LITERAL:
@@ -706,7 +739,7 @@ static void gen_result_stmt(const AstNode* n)
     if (n->kind == AST_EXPR_STMT)
         e = n->as.expr_stmt.expression;
 
-    int is_value = (e->kind == AST_LITERAL || e->kind == AST_IDENTIFIER || e->kind == AST_UNARY || e->kind == AST_BINARY);
+    int is_value = (e->kind == AST_CALL || e->kind == AST_LITERAL || e->kind == AST_IDENTIFIER || e->kind == AST_UNARY || e->kind == AST_BINARY);
     if (!is_value) {
         gen_stmt(n);
         return;
