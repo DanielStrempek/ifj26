@@ -259,17 +259,157 @@ void gen_all_builtins(void)
     gen_builtin_toStr();
 }
 
+// Zaznam o hlavicke uzivatelskej funkcie
 typedef struct {
-    const char* name;
-    AstType ret;
-    size_t nparams;
-    AstType* ptypes;
+    const char* name; // nazov funkcie
+    AstType ret;      // navratovy typ funkcie
+    size_t nparams;   // pocet formalnych parametrov
+    AstType* ptypes;  // pole datovych typov jednotlivych parametrov
 } FuncSig;
 
+// Zaznam o premennej / parametri v lokalnej tabulke rozsahov platnosti
+typedef struct {
+    const char* name; // identifikator v zdrojovom IFJ26
+    char loc[32];     // cielove umiestnenie v IFJcode26 
+    AstType type;     // datovy typ premennej
+} Sym;
+
 // Globalny stav generatora pocas prekladu jedneho programu
-static FuncSig* g_funcs = NULL;
-static size_t g_nfuncs = 0;
-static int g_err = 0;
+static Sym* g_syms = NULL;       // zasobnik aktualne viditelnych premennych (od vonkajsich po vnutorne)
+static size_t g_nsyms = 0;       // aktualny pocet premennych v g_syms
+static size_t g_cap_syms = 0;    // alokovana kapacita pola g_syms
+static size_t* g_marks = NULL;   // zasobnik indexov oznacujucich zaciatok jednotlivych rozsahov
+static size_t g_nmarks = 0;      // hlbka vnorenia rozsahov platnosti
+static size_t g_cap_marks = 0;   // alokovana kapacita pola g_marks
+static FuncSig* g_funcs = NULL;  // pole signatur vsetkych uzivatelskych funkcii
+static size_t g_nfuncs = 0;      // pocet zaznamov v poli g_funcs
+static int g_err = 0;            // kod internej chyby (0 = OK, 99 = chyba)
+static int g_label = 0;          // pocitadlo pre generovanie unikatnych navesti
+static int g_var_next = 0;       // pocitadlo lokalnych premennych (LF@%v0, LF@%v1, ..) v ramci funkcie
+static int g_func_id = 0;        // unikatne cislo aktualnej funkcie
+
+// Otvori novy rozsah platnosti ulozenim aktualneho poctu premennych na zasobnik znaciek
+static void scope_enter(void)
+{
+    if (g_nmarks == g_cap_marks) {
+        size_t cap = g_cap_marks ? g_cap_marks * 2 : 16;
+        size_t* p = realloc(g_marks, cap * sizeof *p);
+        if (!p) {
+            g_err = 99;
+            return;
+        }
+        g_marks = p;
+        g_cap_marks = cap;
+    }
+    g_marks[g_nmarks++] = g_nsyms;
+}
+
+// Zavrie najvnutornejsi rozsah platnosti a zahodi vsetky premenne zadefinovane
+static void scope_leave(void)
+{
+    if (g_nmarks > 0)
+        g_nsyms = g_marks[--g_nmarks];
+}
+
+// Zaregistruje novu premennu alebo parameter v najvnutornejsom rozsahu platnosti
+// Ak uz rovnake meno existuje vo vonkajsom bloku, tato nova polozka ho prekryje
+static void sym_define(const char* name, const char* loc, AstType type)
+{
+    if (g_nsyms == g_cap_syms) {
+        size_t cap = g_cap_syms ? g_cap_syms * 2 : 32;
+        Sym* p = realloc(g_syms, cap * sizeof *p);
+        if (!p) {
+            g_err = 99;
+            return;
+        }
+        g_syms = p;
+        g_cap_syms = cap;
+    }
+    Sym* s = &g_syms[g_nsyms++];
+    s->name = name;
+    snprintf(s->loc, sizeof s->loc, "%s", loc);
+    s->type = type;
+}
+
+static size_t count_decls(const AstNode* n);
+
+// Spocita vsetky deklaracie premennych v zozname uzlov AST
+static size_t count_list(const AstNodeList* l)
+{
+    size_t c = 0;
+    for (size_t i = 0; i < l->count; i++)
+        c += count_decls(l->items[i]);
+    return c;
+}
+
+// Spocita celkovy pocet lokalnych premennych potrebnych v tele funkcie
+// (1 pre kazde var/val + 3 pomocne premenne pre kazdy cyklus for
+// Vdaka tomu mozeme vsetky DEFVAR vygenerovat raz na zaciatku
+static size_t count_decls(const AstNode* n)
+{
+    if (!n)
+        return 0;
+    switch (n->kind) {
+    case AST_BLOCK:
+        return count_list(&n->as.block.statements);
+    case AST_VAR_DECL:
+        return 1 + count_decls(n->as.var_decl.initializer);
+    case AST_ASSIGN:
+        return count_decls(n->as.assign.value);
+    case AST_RETURN:
+        return count_decls(n->as.return_stmt.value);
+    case AST_EXPR_STMT:
+        return count_decls(n->as.expr_stmt.expression);
+    case AST_WHILE:
+        return count_decls(n->as.while_stmt.condition) + count_decls(n->as.while_stmt.body);
+    case AST_FOR:
+        return 3 + count_decls(n->as.for_stmt.from) + count_decls(n->as.for_stmt.to)
+            + count_decls(n->as.for_stmt.step) + count_list(&n->as.for_stmt.guards)
+            + count_decls(n->as.for_stmt.body);
+    case AST_IF:
+        return count_decls(n->as.if_node.condition) + count_decls(n->as.if_node.then_branch)
+            + count_decls(n->as.if_node.else_branch);
+    case AST_CALL:
+        return count_list(&n->as.call.args);
+    case AST_BINARY:
+        return count_decls(n->as.binary.left) + count_decls(n->as.binary.right);
+    case AST_UNARY:
+        return count_decls(n->as.unary.operand);
+    default:
+        return 0;
+    }
+}
+
+// Vygeneruje kompletny kod jednej uzivatelskej funkcie:
+// prolog (LABEL, PUSHFRAME, DEFVAR LF@%retval a vsetkych LF@%v*)
+// registraciu parametrov LF@%arg1..%argN a epilog ($$ret<id>, POPFRAME, RETURN)
+static void gen_function(const AstNode* f)
+{
+    const AstNode* body = f->as.function.body;
+    g_func_id = ++g_label;
+    g_var_next = 0;
+    size_t nvars = count_decls(body);
+
+    printf("LABEL $%s\n", f->as.function.name);
+    puts("PUSHFRAME");
+    puts("DEFVAR LF@%retval");
+    puts("MOVE LF@%retval nil@nil");
+    for (size_t i = 0; i < nvars; i++)
+        printf("DEFVAR LF@%%v%zu\n", i);
+
+    scope_enter();
+    for (size_t i = 0; i < f->as.function.params.count; i++) {
+        const AstNode* p = f->as.function.params.items[i];
+        char loc[32];
+        snprintf(loc, sizeof loc, "LF@%%arg%zu", i + 1);
+        sym_define(p->as.param.name, loc, p->as.param.type);
+    }
+    scope_leave();
+
+    printf("LABEL $$ret%d\n", g_func_id);
+    puts("POPFRAME");
+    puts("RETURN");
+}
 
 // Zostavi tabulku signatur uzivatelskych funkcii (pre konverzie argumentov)
 static void build_func_table(const AstNode* program)
@@ -299,9 +439,14 @@ static void build_func_table(const AstNode* program)
 // Vygeneruje cely program z korena AST v IFJcode26 na stdout
 int gen_program(const AstNode* program)
 {
+    g_syms = NULL;
+    g_nsyms = g_cap_syms = 0;
+    g_marks = NULL;
+    g_nmarks = g_cap_marks = 0;
     g_funcs = NULL;
     g_nfuncs = 0;
     g_err = 0;
+    g_label = 0;
 
     if (!program || program->kind != AST_PROGRAM)
         return 99;
@@ -316,6 +461,7 @@ int gen_program(const AstNode* program)
             const AstNode* f = program->as.program.functions.items[i];
             if (f->as.function.is_main)
                 main_name = f->as.function.name;
+            gen_function(f);
         }
         if (main_name)
             gen_entry(main_name);
@@ -326,5 +472,7 @@ int gen_program(const AstNode* program)
     for (size_t i = 0; i < g_nfuncs; i++)
         free(g_funcs[i].ptypes);
     free(g_funcs);
+    free(g_syms);
+    free(g_marks);
     return g_err;
 }
