@@ -291,6 +291,8 @@ static AstType g_ret_type = AST_TYPE_NONE; // navratovy typ prave generovanej fu
 
 static void gen_expr(const AstNode* n);
 static void gen_stmt(const AstNode* n);
+static void gen_if_stmt(const AstNode* n);
+static void gen_if_expr(const AstNode* n);
 static void gen_call(const AstNode* n, int want_value);
 
 // Otvori novy rozsah platnosti ulozenim aktualneho poctu premennych na zasobnik znaciek
@@ -604,8 +606,107 @@ static void gen_expr(const AstNode* n)
     case AST_BINARY:
         gen_binary(n);
         break;
+    case AST_IF:
+        gen_if_expr(n);
+        break;
     default:
         g_err = 99;
+    }
+}
+
+// Vyhodnoti podmienku a ak neplati, skoci na navestie $$<prefix><id>
+static void gen_cond_jump(const AstNode* cond, const char* prefix, int id)
+{
+    gen_expr(cond);
+    puts("POPS GF@%t1");
+    printf("JUMPIFNEQ $$%s%d GF@%%t1 bool@true\n", prefix, id);
+}
+
+// Naposledy zapisana polozka bloku alebo vetvy, ktorej hodnota je vysledkom
+static void gen_last_value(const AstNode* n, AstType target)
+{
+    switch (n->kind) {
+    case AST_EXPR_STMT:
+        gen_last_value(n->as.expr_stmt.expression, target);
+        break;
+    case AST_IF:
+        if (n->as.if_node.else_branch) {
+            gen_if_expr(n);
+            coerce(expr_type(n), target);
+        } else {
+            gen_if_stmt(n);
+            puts("PUSHS nil@nil");
+        }
+        break;
+    case AST_CALL:
+    case AST_BINARY:
+    case AST_UNARY:
+    case AST_LITERAL:
+    case AST_IDENTIFIER:
+        gen_expr(n);
+        coerce(expr_type(n), target);
+        break;
+    default:
+        gen_stmt(n);
+        puts("PUSHS nil@nil");
+    }
+}
+
+// Vetva v pozicii hodnoty, necha hodnotu na zasobniku
+static void gen_value_node(const AstNode* n, AstType target)
+{
+    scope_enter();
+    if (n->kind == AST_BLOCK) {
+        size_t cnt = n->as.block.statements.count;
+        for (size_t i = 0; i + 1 < cnt; i++)
+            gen_stmt(n->as.block.statements.items[i]);
+        if (cnt > 0)
+            gen_last_value(n->as.block.statements.items[cnt - 1], target);
+        else
+            puts("PUSHS nil@nil");
+    } else {
+        gen_last_value(n, target);
+    }
+    scope_leave();
+}
+
+// If v pozicii vyrazu (vysledkom je hodnota vykonanej vetvy)
+static void gen_if_expr(const AstNode* n)
+{
+    int id = ++g_label;
+    AstType target = n->inferred_type;
+    gen_cond_jump(n->as.if_node.condition, "ie", id);
+    gen_value_node(n->as.if_node.then_branch, target);
+    printf("JUMP $$ix%d\n", id);
+    printf("LABEL $$ie%d\n", id);
+    if (n->as.if_node.else_branch)
+        gen_value_node(n->as.if_node.else_branch, target);
+    else
+        puts("PUSHS nil@nil");
+    printf("LABEL $$ix%d\n", id);
+}
+
+// Vetva prikazu if / cyklu: blok alebo jeden prikaz vo vlastnom rozsahu
+static void gen_branch(const AstNode* n)
+{
+    scope_enter();
+    gen_stmt(n);
+    scope_leave();
+}
+
+// If v pozicii prikazu
+static void gen_if_stmt(const AstNode* n)
+{
+    int id = ++g_label;
+    gen_cond_jump(n->as.if_node.condition, "ie", id);
+    gen_branch(n->as.if_node.then_branch);
+    if (n->as.if_node.else_branch) {
+        printf("JUMP $$ix%d\n", id);
+        printf("LABEL $$ie%d\n", id);
+        gen_branch(n->as.if_node.else_branch);
+        printf("LABEL $$ix%d\n", id);
+    } else {
+        printf("LABEL $$ie%d\n", id);
     }
 }
 
@@ -614,6 +715,8 @@ static void gen_discard(const AstNode* e)
 {
     if (e->kind == AST_CALL) {
         gen_call(e, 0);
+    } else if (e->kind == AST_IF) {
+        gen_if_stmt(e);
     } else {
         gen_expr(e);
         puts("POPS GF@%t1");
@@ -671,6 +774,9 @@ static void gen_stmt(const AstNode* n)
         break;
     case AST_EXPR_STMT:
         gen_discard(n->as.expr_stmt.expression);
+        break;
+    case AST_IF:
+        gen_if_stmt(n);
         break;
     case AST_CALL:
     case AST_BINARY:
@@ -739,7 +845,22 @@ static void gen_result_stmt(const AstNode* n)
     if (n->kind == AST_EXPR_STMT)
         e = n->as.expr_stmt.expression;
 
-    int is_value = (e->kind == AST_CALL || e->kind == AST_LITERAL || e->kind == AST_IDENTIFIER || e->kind == AST_UNARY || e->kind == AST_BINARY);
+    int is_value = 0;
+    switch (e->kind) {
+    case AST_CALL:
+    case AST_BINARY:
+    case AST_UNARY:
+    case AST_LITERAL:
+    case AST_IDENTIFIER:
+        is_value = 1;
+        break;
+    case AST_IF:
+        is_value = e->as.if_node.else_branch != NULL;
+        break;
+    default:
+        break;
+    }
+
     if (!is_value) {
         gen_stmt(n);
         return;
