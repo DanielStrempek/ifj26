@@ -2,9 +2,9 @@
 // Subor: generator.c
 // Autor: Adrián Staník (xstania00)
 
-#include <stdio.h>
 #include "generator.h"
 #include <inttypes.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -262,37 +262,35 @@ void gen_all_builtins(void)
 // Zaznam o hlavicke uzivatelskej funkcie
 typedef struct {
     const char* name; // nazov funkcie
-    AstType ret;      // navratovy typ funkcie
-    size_t nparams;   // pocet formalnych parametrov
-    AstType* ptypes;  // pole datovych typov jednotlivych parametrov
+    AstType ret; // navratovy typ funkcie
+    size_t nparams; // pocet formalnych parametrov
+    AstType* ptypes; // pole datovych typov jednotlivych parametrov
 } FuncSig;
 
 // Zaznam o premennej / parametri v lokalnej tabulke rozsahov platnosti
 typedef struct {
     const char* name; // identifikator v zdrojovom IFJ26
-    char loc[32];     // cielove umiestnenie v IFJcode26 
-    AstType type;     // datovy typ premennej
+    char loc[32]; // cielove umiestnenie v IFJcode26
+    AstType type; // datovy typ premennej
 } Sym;
 
 // Globalny stav generatora pocas prekladu jedneho programu
-static Sym* g_syms = NULL;       // zasobnik aktualne viditelnych premennych (od vonkajsich po vnutorne)
-static size_t g_nsyms = 0;       // aktualny pocet premennych v g_syms
-static size_t g_cap_syms = 0;    // alokovana kapacita pola g_syms
-static size_t* g_marks = NULL;   // zasobnik indexov oznacujucich zaciatok jednotlivych rozsahov
-static size_t g_nmarks = 0;      // hlbka vnorenia rozsahov platnosti
-static size_t g_cap_marks = 0;   // alokovana kapacita pola g_marks
-static FuncSig* g_funcs = NULL;  // pole signatur vsetkych uzivatelskych funkcii
-static size_t g_nfuncs = 0;      // pocet zaznamov v poli g_funcs
-static int g_err = 0;            // kod internej chyby (0 = OK, 99 = chyba)
-static int g_label = 0;          // pocitadlo pre generovanie unikatnych navesti
-static int g_var_next = 0;       // pocitadlo lokalnych premennych (LF@%v0, LF@%v1, ..) v ramci funkcie
-static int g_func_id = 0;        // unikatne cislo aktualnej funkcie
+static Sym* g_syms = NULL; // zasobnik aktualne viditelnych premennych (od vonkajsich po vnutorne)
+static size_t g_nsyms = 0; // aktualny pocet premennych v g_syms
+static size_t g_cap_syms = 0; // alokovana kapacita pola g_syms
+static size_t* g_marks = NULL; // zasobnik indexov oznacujucich zaciatok jednotlivych rozsahov
+static size_t g_nmarks = 0; // hlbka vnorenia rozsahov platnosti
+static size_t g_cap_marks = 0; // alokovana kapacita pola g_marks
+static FuncSig* g_funcs = NULL; // pole signatur vsetkych uzivatelskych funkcii
+static size_t g_nfuncs = 0; // pocet zaznamov v poli g_funcs
+static int g_err = 0; // kod internej chyby (0 = OK, 99 = chyba)
+static int g_label = 0; // pocitadlo pre generovanie unikatnych navesti
+static int g_var_next = 0; // pocitadlo lokalnych premennych (LF@%v0, LF@%v1, ..) v ramci funkcie
+static int g_func_id = 0; // unikatne cislo aktualnej funkcie
 static AstType g_ret_type = AST_TYPE_NONE; // navratovy typ prave generovanej funkcie
 
 static void gen_expr(const AstNode* n);
 static void gen_stmt(const AstNode* n);
-
-
 
 // Otvori novy rozsah platnosti ulozenim aktualneho poctu premennych na zasobnik znaciek
 static void scope_enter(void)
@@ -454,6 +452,104 @@ static void gen_literal(const AstNode* n)
     }
 }
 
+// Unarny operator
+static void gen_unary(const AstNode* n)
+{
+    AstNode* operand = n->as.unary.operand;
+    gen_expr(operand);
+    if (n->as.unary.op == OP_NOT) {
+        puts("NOTS");
+    } else {
+        if (expr_type(operand) == AST_TYPE_DOUBLE)
+            puts("PUSHS float@-0x1p+0");
+        else
+            puts("PUSHS int@-1");
+        puts("MULS");
+    }
+}
+
+// Binarny operator (&& a || sa vyhodnocuju skratovo)
+static void gen_binary(const AstNode* n)
+{
+    AstOp op = n->as.binary.op;
+    const AstNode* left = n->as.binary.left;
+    const AstNode* right = n->as.binary.right;
+
+    if (op == OP_AND || op == OP_OR) {
+        int id = ++g_label;
+        const char* skip = op == OP_AND ? "false" : "true";
+        gen_expr(left);
+        puts("POPS GF@%t1");
+        printf("JUMPIFEQ $$sc%d GF@%%t1 bool@%s\n", id, skip);
+        gen_expr(right);
+        printf("JUMP $$ce%d\n", id);
+        printf("LABEL $$sc%d\n", id);
+        printf("PUSHS bool@%s\n", skip);
+        printf("LABEL $$ce%d\n", id);
+        return;
+    }
+
+    AstType lt = expr_type(left);
+    AstType rt = expr_type(right);
+    AstType t = lt;
+    if (lt == AST_TYPE_DOUBLE || rt == AST_TYPE_DOUBLE)
+        t = AST_TYPE_DOUBLE;
+    else if (lt == AST_TYPE_NONE)
+        t = rt;
+    else if (rt == AST_TYPE_STRING)
+        t = AST_TYPE_STRING;
+
+    gen_expr(left);
+    coerce(lt, t);
+    gen_expr(right);
+    coerce(rt, t);
+
+    switch (op) {
+    case OP_ADD:
+        if (t == AST_TYPE_STRING) {
+            puts("POPS GF@%t2");
+            puts("POPS GF@%t1");
+            puts("CONCAT GF@%t1 GF@%t1 GF@%t2");
+            puts("PUSHS GF@%t1");
+        } else {
+            puts("ADDS");
+        }
+        break;
+    case OP_SUB:
+        puts("SUBS");
+        break;
+    case OP_MUL:
+        puts("MULS");
+        break;
+    case OP_DIV:
+        puts(t == AST_TYPE_DOUBLE ? "DIVS" : "IDIVS");
+        break;
+    case OP_LT:
+        puts("LTS");
+        break;
+    case OP_GT:
+        puts("GTS");
+        break;
+    case OP_LE:
+        puts("GTS");
+        puts("NOTS");
+        break;
+    case OP_GE:
+        puts("LTS");
+        puts("NOTS");
+        break;
+    case OP_EQ:
+        puts("EQS");
+        break;
+    case OP_NE:
+        puts("EQS");
+        puts("NOTS");
+        break;
+    default:
+        g_err = 99;
+    }
+}
+
 // Vyhodnoti vyraz a jeho hodnotu necha na vrchole zasobnika
 static void gen_expr(const AstNode* n)
 {
@@ -474,6 +570,12 @@ static void gen_expr(const AstNode* n)
         printf("PUSHS %s\n", s->loc);
         break;
     }
+    case AST_UNARY:
+        gen_unary(n);
+        break;
+    case AST_BINARY:
+        gen_binary(n);
+        break;
     default:
         g_err = 99;
     }
@@ -538,6 +640,8 @@ static void gen_stmt(const AstNode* n)
     case AST_EXPR_STMT:
         gen_discard(n->as.expr_stmt.expression);
         break;
+    case AST_BINARY:
+    case AST_UNARY:
     case AST_LITERAL:
     case AST_IDENTIFIER:
         gen_discard(n);
@@ -602,7 +706,7 @@ static void gen_result_stmt(const AstNode* n)
     if (n->kind == AST_EXPR_STMT)
         e = n->as.expr_stmt.expression;
 
-    int is_value = (e->kind == AST_LITERAL || e->kind == AST_IDENTIFIER);
+    int is_value = (e->kind == AST_LITERAL || e->kind == AST_IDENTIFIER || e->kind == AST_UNARY || e->kind == AST_BINARY);
     if (!is_value) {
         gen_stmt(n);
         return;
