@@ -258,3 +258,73 @@ void gen_all_builtins(void)
     gen_builtin_subStr();
     gen_builtin_toStr();
 }
+
+typedef struct {
+    const char* name;
+    AstType ret;
+    size_t nparams;
+    AstType* ptypes;
+} FuncSig;
+
+// Globalny stav generatora pocas prekladu jedneho programu
+static FuncSig* g_funcs = NULL;
+static size_t g_nfuncs = 0;
+static int g_err = 0;
+
+// Zostavi tabulku signatur uzivatelskych funkcii (pre konverzie argumentov)
+static void build_func_table(const AstNode* program)
+{
+    size_t n = program->as.program.functions.count;
+    g_funcs = calloc(n ? n : 1, sizeof *g_funcs);
+    if (!g_funcs) {
+        g_err = 99;
+        return;
+    }
+    for (size_t i = 0; i < n; i++) {
+        const AstNode* f = program->as.program.functions.items[i];
+        FuncSig* s = &g_funcs[g_nfuncs++];
+        s->name = f->as.function.name;
+        s->ret = f->as.function.return_type;
+        s->nparams = f->as.function.params.count;
+        s->ptypes = calloc(s->nparams ? s->nparams : 1, sizeof *s->ptypes);
+        if (!s->ptypes) {
+            g_err = 99;
+            return;
+        }
+        for (size_t k = 0; k < s->nparams; k++)
+            s->ptypes[k] = f->as.function.params.items[k]->as.param.type;
+    }
+}
+
+// Vygeneruje cely program z korena AST v IFJcode26 na stdout
+int gen_program(const AstNode* program)
+{
+    g_funcs = NULL;
+    g_nfuncs = 0;
+    g_err = 0;
+
+    if (!program || program->kind != AST_PROGRAM)
+        return 99;
+
+    build_func_table(program);
+    const char* main_name = NULL;
+
+    if (!g_err) {
+        gen_init();
+        gen_all_builtins();
+        for (size_t i = 0; i < program->as.program.functions.count; i++) {
+            const AstNode* f = program->as.program.functions.items[i];
+            if (f->as.function.is_main)
+                main_name = f->as.function.name;
+        }
+        if (main_name)
+            gen_entry(main_name);
+        else
+            g_err = 99;
+    }
+
+    for (size_t i = 0; i < g_nfuncs; i++)
+        free(g_funcs[i].ptypes);
+    free(g_funcs);
+    return g_err;
+}
