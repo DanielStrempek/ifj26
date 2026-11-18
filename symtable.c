@@ -9,6 +9,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct Scope {
+    HashTable* variables;
+    bool is_function;
+    struct Scope* parent;
+} Scope;
+
 struct SymTable {
     HashTable* functions;
     Scope* current_top;
@@ -16,14 +22,6 @@ struct SymTable {
     FuncInfo* all_functions;  // vsetky funkcie
     int next_id;
 };
-
-typedef struct Scope {
-    HashTable* variables;
-    bool is_function;
-    struct Scope* parent;
-} Scope;
-
-
 // pomocna funkcia ktora vrati novu dynamicky alokovanu kopiu textu
 static char* copy_string(const char* str)
 {
