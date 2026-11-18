@@ -6,7 +6,7 @@
 #define GENERATOR_H
 
 void gen_init(void);
-void gen_entry(const char *main_name);
+void gen_entry(const char* main_name);
 
 void gen_builtin_readInt(void);
 void gen_builtin_readDouble(void);

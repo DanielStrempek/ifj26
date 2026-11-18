@@ -6,13 +6,15 @@
 #include "generator.h"
 
 // Generuje povinnu uvodnu hlavicku
-void gen_init(void) {
+void gen_init(void)
+{
     printf(".IFJcode26\n");
     printf("JUMP $$start\n");
 }
 
 // Generuje vstupny bod programu, ktory vola hlavnu funkciu
-void gen_entry(const char* main_name) {
+void gen_entry(const char* main_name)
+{
     printf("LABEL $$start\n");
     printf("CREATEFRAME\n");
     printf("CALL $%s\n", main_name);
@@ -20,7 +22,8 @@ void gen_entry(const char* main_name) {
 }
 
 // Generuje vstavanu funkciu pre nacitanie celeho cisla z stdin
-void gen_builtin_readInt(void) {
+void gen_builtin_readInt(void)
+{
     printf("LABEL $readInt\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -33,7 +36,8 @@ void gen_builtin_readInt(void) {
 }
 
 // Generuje vstavanu funkciu pre nacitanie desatinneho cisla z stdin
-void gen_builtin_readDouble(void) {
+void gen_builtin_readDouble(void)
+{
     printf("LABEL $readDouble\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -46,7 +50,8 @@ void gen_builtin_readDouble(void) {
 }
 
 // Generuje vstavanu funkciu pre nacitanie textoveho retazca z stdin
-void gen_builtin_readLine(void) {
+void gen_builtin_readLine(void)
+{
     printf("LABEL $readLine\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -59,7 +64,8 @@ void gen_builtin_readLine(void) {
 }
 
 // Generuje vstavanu funkciu pre vypis hodnoty na stdout s osetrenim typu Unit
-void gen_builtin_print(void) {
+void gen_builtin_print(void)
+{
     printf("LABEL $print\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -81,7 +87,8 @@ void gen_builtin_print(void) {
 }
 
 // Generuje vstavanu funkciu pre prevod desatinneho na cele cislo
-void gen_builtin_toInt(void) {
+void gen_builtin_toInt(void)
+{
     printf("LABEL $toInt\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -91,7 +98,8 @@ void gen_builtin_toInt(void) {
 }
 
 // Generuje vstavanu funkciu pre zistenie dlzky textoveho retazca
-void gen_builtin_strLength(void) {
+void gen_builtin_strLength(void)
+{
     printf("LABEL $strLength\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -101,7 +109,8 @@ void gen_builtin_strLength(void) {
 }
 
 // Generuje vstavanu funkciu pre prevod ORD/ASCII hodnoty na prislusny znak
-void gen_builtin_chr(void) {
+void gen_builtin_chr(void)
+{
     printf("LABEL $chr\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -137,7 +146,8 @@ void gen_builtin_ord(void)
 }
 
 // Generuje vstavanu funkciu pre vyber podretazca z textoveho retazca s osetrenim chybovych stavov
-void gen_builtin_subStr(void) {
+void gen_builtin_subStr(void)
+{
     printf("LABEL $subStr\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -187,7 +197,8 @@ void gen_builtin_subStr(void) {
 }
 
 // Generuje vstavanu funkciu pre dynamicky prevod roznych datovych typov na string
-void gen_builtin_toStr(void) {
+void gen_builtin_toStr(void)
+{
     printf("LABEL $toStr\n");
     printf("PUSHFRAME\n");
     printf("DEFVAR LF@%%retval\n");
@@ -227,7 +238,8 @@ void gen_builtin_toStr(void) {
     printf("RETURN\n");
 }
 
-void gen_all_builtins(void) {
+void gen_all_builtins(void)
+{
     gen_builtin_readInt();
     gen_builtin_readDouble();
     gen_builtin_readLine();
