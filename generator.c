@@ -710,6 +710,81 @@ static void gen_if_stmt(const AstNode* n)
     }
 }
 
+// Cyklus while
+static void gen_while(const AstNode* n)
+{
+    int id = ++g_label;
+    printf("LABEL $$ws%d\n", id);
+    gen_cond_jump(n->as.while_stmt.condition, "we", id);
+    gen_branch(n->as.while_stmt.body);
+    printf("JUMP $$ws%d\n", id);
+    printf("LABEL $$we%d\n", id);
+}
+
+// Cyklus for: medze a krok sa vyhodnotia raz pred prvou iteraciou
+// Smer cyklu sa urcuje podla znamienka kroku za behu, nulovy krok = chyba 40
+static void gen_for(const AstNode* n)
+{
+    int id = ++g_label;
+    int vi = g_var_next++;
+    int ve = g_var_next++;
+    int vs = g_var_next++;
+
+    gen_expr(n->as.for_stmt.from);
+    printf("POPS LF@%%v%d\n", vi);
+    gen_expr(n->as.for_stmt.to);
+    printf("POPS LF@%%v%d\n", ve);
+    if (n->as.for_stmt.step) {
+        gen_expr(n->as.for_stmt.step);
+        printf("POPS LF@%%v%d\n", vs);
+        printf("JUMPIFEQ $$exit40 LF@%%v%d int@0\n", vs);
+    } else {
+        printf("MOVE LF@%%v%d int@1\n", vs);
+    }
+
+    int incl = n->as.for_stmt.inclusive_end;
+    printf("LABEL $$fs%d\n", id);
+    if (n->as.for_stmt.step) {
+        printf("LT GF@%%t1 LF@%%v%d int@0\n", vs);
+        printf("JUMPIFEQ $$fn%d GF@%%t1 bool@true\n", id);
+    }
+    // kladny krok
+    if (incl) {
+        printf("GT GF@%%t1 LF@%%v%d LF@%%v%d\n", vi, ve);
+        printf("JUMPIFEQ $$fe%d GF@%%t1 bool@true\n", id);
+    } else {
+        printf("LT GF@%%t1 LF@%%v%d LF@%%v%d\n", vi, ve);
+        printf("JUMPIFEQ $$fe%d GF@%%t1 bool@false\n", id);
+    }
+    if (n->as.for_stmt.step) {
+        printf("JUMP $$fb%d\n", id);
+        printf("LABEL $$fn%d\n", id);
+        // zaporny krok
+        if (incl) {
+            printf("LT GF@%%t1 LF@%%v%d LF@%%v%d\n", vi, ve);
+            printf("JUMPIFEQ $$fe%d GF@%%t1 bool@true\n", id);
+        } else {
+            printf("GT GF@%%t1 LF@%%v%d LF@%%v%d\n", vi, ve);
+            printf("JUMPIFEQ $$fe%d GF@%%t1 bool@false\n", id);
+        }
+        printf("LABEL $$fb%d\n", id);
+    }
+
+    scope_enter();
+    char loc[32];
+    snprintf(loc, sizeof loc, "LF@%%v%d", vi);
+    sym_define(n->as.for_stmt.iterator_name, loc, AST_TYPE_INT);
+    for (size_t i = 0; i < n->as.for_stmt.guards.count; i++)
+        gen_cond_jump(n->as.for_stmt.guards.items[i], "fx", id);
+    gen_branch(n->as.for_stmt.body);
+    scope_leave();
+
+    printf("LABEL $$fx%d\n", id);
+    printf("ADD LF@%%v%d LF@%%v%d LF@%%v%d\n", vi, vi, vs);
+    printf("JUMP $$fs%d\n", id);
+    printf("LABEL $$fe%d\n", id);
+}
+
 // Zahodi vysledok vyrazu pouziteho ako prikaz
 static void gen_discard(const AstNode* e)
 {
@@ -774,6 +849,12 @@ static void gen_stmt(const AstNode* n)
         break;
     case AST_EXPR_STMT:
         gen_discard(n->as.expr_stmt.expression);
+        break;
+    case AST_WHILE:
+        gen_while(n);
+        break;
+    case AST_FOR:
+        gen_for(n);
         break;
     case AST_IF:
         gen_if_stmt(n);
