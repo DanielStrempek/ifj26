@@ -245,6 +245,21 @@ void gen_builtin_toStr(void)
     printf("RETURN\n");
 }
 
+// Generuje vstavanu funkciu pre nacitanie pravdivostnej hodnoty z stdin (rozsirenie BOOLTHEN)
+void gen_builtin_readBoolean(void)
+{
+    printf("LABEL $readBoolean\n");
+    printf("PUSHFRAME\n");
+    printf("DEFVAR LF@%%retval\n");
+    printf("READ LF@%%retval bool\n");
+    printf("JUMPIFNEQ $$readBoolean_end LF@%%retval nil@nil\n");
+    printf("MOVE LF@%%retval bool@false\n");
+    printf("LABEL $$readBoolean_end\n");
+    printf("POPFRAME\n");
+    printf("RETURN\n");
+}
+
+
 void gen_all_builtins(void)
 {
     gen_builtin_readInt();
@@ -257,6 +272,7 @@ void gen_all_builtins(void)
     gen_builtin_ord();
     gen_builtin_subStr();
     gen_builtin_toStr();
+    gen_builtin_readBoolean();
 }
 
 // Zaznam o hlavicke uzivatelskej funkcie
@@ -369,6 +385,8 @@ static AstType builtin_ret(const char* name)
         return AST_TYPE_STRING;
     if (!strcmp(name, "print"))
         return AST_TYPE_UNIT;
+    if (!strcmp(name, "readBoolean"))
+        return AST_TYPE_BOOL;
     return AST_TYPE_NONE;
 }
 
