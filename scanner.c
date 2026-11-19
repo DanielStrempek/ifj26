@@ -628,7 +628,6 @@ static int read_token(Token* token)
         }
         first_on_line = at_line_start;
         at_line_start = false;
-        at_line_start = false;
     }
 
     token->line = line;
@@ -841,6 +840,7 @@ static int compare_indent(Token* token)
     if (line_indent > stack_top(&indents)) {
         if (!stack_push(&indents, line_indent)) {
             free(token->text);
+            token->text = NULL;
             return 99;
         }
         save_token(token, TOKEN_INDENT);
@@ -856,6 +856,7 @@ static int compare_indent(Token* token)
     if (stack_top(&indents) != line_indent) {
         fprintf(stderr, "Lexikalna chyba na riadku %d: odsadenie nesedi so ziadnym blokom\n", token->line);
         free(token->text);
+        token->text = NULL;
         return 1;
     }
     pending_dedents = dedents - 1;
@@ -947,6 +948,7 @@ static int next_token(Token* token)
             if (!ok) {
                 fprintf(stderr, "Lexikalna chyba na riadku %d: malo odsadeny riadok v zatvorkach\n", token->line);
                 free(token->text);
+                token->text = NULL;
                 return 1;
             }
         }

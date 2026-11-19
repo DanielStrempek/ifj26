@@ -1,0 +1,77 @@
+1 <program>                   -> <prolog> <func_list> EOF
+2 <prolog>                    -> import id . * EOL	//LA id alebo ifj26
+3 <func_list>                 -> <func> <func_list> | epsilon
+4 <func>                      -> <annot> def id ( <param_list> ) <type_opt> = <func_body>
+5 <annot>                     -> @main <annot_eol> | epsilon	
+6 <annot_eol>                 -> EOL |  epsilon			
+
+7 <param_list>                -> <param> <param_list_tail> | epsilon
+8 <param_list_tail>           -> , <param_list_t> | epsilon
+9 <param_list_t>              -> <param> <param_list_tail> | epsilon
+10 <param>                    -> id : <type>
+11 <type_opt>                 -> : <type> | epsilon
+12 <type>                     -> Int | Double | String | Unit | Boolean
+
+13 <func_body>                -> <block> <end>| <expr_or_call> <end>
+14 <block>                    -> EOL INDENT <stats> DEDENT
+15 <stats>                    -> <line> <stats_n>
+16 <stats_n>                  -> <line> <stats_n> | epsilon
+
+17 <line>                     -> <simple> <simple_n>
+18 <line>                     -> <if_stmt> <simple_n>
+19 <line>                     -> while EXPR do <block> <end>
+20 <line>                     -> <for_stmt> <simple_n>
+
+21 <simple_n>                 -> ; <simple> <simple_n> | <end>
+22 <end>                      -> EOL | epsilon      //epsilon sa vybera podla predchadzajuceho tokenu, iba po dedent. musi byt kontrolovany
+
+23 <simple>                   -> val id <type_opt> = <expr_or_call>
+24 <simple>                   -> var id <type_opt> = <expr_or_call>
+25 <simple>                   -> return <ret_val>
+26 <simple>                   -> id <stat_id>
+27 <simple>                   -> EXPR            //vyraz kt nezacina id
+
+28 <stat_id>                  -> = <expr_or_call>
+29 <stat_id>                  -> ( <arg_list> )
+30 <stat_id>                  -> EXPR_REST     //zvysok vyrazu za nacitanim id 
+31 <ret_val>                  -> <expr_or_call> | epsilon
+
+32 <expr_or_call>             -> id <after_id>
+33 <expr_or_call>             -> <if_expr>
+34 <expr_or_call>             -> EXPR           //vyraz kt nezacina id
+
+35 <after_id>                 -> ( <arg_list> ) | EXPR_REST
+
+36 <if_stmt>                  -> if EXPR then <branch> <else_part>        
+37 <else_part>                -> else <branch> | epsilon
+38 <branch>                   -> <block> | <if_stmt> | <simple>                                      
+                               
+
+39 <for_stmt>                 -> for <for_head> do <body>     
+
+40 <for_head>                 -> <gen> <guards>                              
+41 <for_head>                 -> EOL INDENT <gen> EOL <guards_nl> DEDENT     
+
+42 <gen>                      -> id <- EXPR <range_tail>
+43 <range_tail>               -> to EXPR <by_opt>| until EXPR
+44 <by_opt>                   -> by EXPR | epsilon
+
+45 <guards>                   -> if EXPR <guards> | epsilon
+46 <guards_nl>                -> if EXPR EOL <guards_nl> | epsilon
+
+47 <body>                     -> <block> | <simple> | <if_stmt>
+
+48 <arg_list>                 -> <term> <arg_list_tail> | epsilon
+49 <arg_list_tail>            -> , <arg_list_t> | epsilon
+50 <arg_list_t>               -> <term> <arg_list_tail> | epsilon
+51 <term>                     -> id | int_lit | double_lit | string_lit | true | false | ( ) | - <num_lit>
+
+52 <if_expr>                  -> if EXPR then <value_branch> else <value_branch>
+53 <value_branch>             -> <block> | <expr_or_call>
+54 <num_lit>                  -> int_lit | double_lit
+
+
+
+
+
+

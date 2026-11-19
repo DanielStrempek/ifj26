@@ -4,6 +4,7 @@
 // Autor: Adrián Staník (xstania00)
 
 #include <stdio.h>
+#include "generator.h"
 
 #include "generator.h"
 #include "parser.h"
