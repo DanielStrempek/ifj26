@@ -21,6 +21,7 @@ void gen_builtin_ord(void);
 void gen_builtin_subStr(void);
 void gen_builtin_toStr(void);
 void gen_all_builtins(void);
+void gen_builtin_readBoolean(void); 
 
 int gen_program(const AstNode* program);
 
