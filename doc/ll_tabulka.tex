@@ -1,0 +1,51 @@
+% generovane skriptom z LL_tabulka.xlsx
+\arrayrulecolor{black!65}
+\begin{tabular}{|l|*{33}{>{\centering\arraybackslash}p{\llcolw}|}}
+\arrayrulecolor{black}\hline\arrayrulecolor{black!65}
+ & \rotatebox{90}{\texttt{EOF}} & \rotatebox{90}{\texttt{import}} & \rotatebox{90}{\texttt{id}} & \rotatebox{90}{\texttt{EOL}} & \rotatebox{90}{\texttt{def}} & \rotatebox{90}{\texttt{(}} & \rotatebox{90}{\texttt{)}} & \rotatebox{90}{\texttt{=}} & \rotatebox{90}{\texttt{@main}} & \rotatebox{90}{\texttt{,}} & \rotatebox{90}{\texttt{:}} & \rotatebox{90}{\textit{typ}} & \rotatebox{90}{\texttt{DEDENT}} & \rotatebox{90}{\texttt{while}} & \rotatebox{90}{\texttt{do}} & \rotatebox{90}{\texttt{;}} & \rotatebox{90}{\texttt{val}} & \rotatebox{90}{\texttt{var}} & \rotatebox{90}{\texttt{return}} & \rotatebox{90}{\texttt{if}} & \rotatebox{90}{\texttt{else}} & \rotatebox{90}{\texttt{for}} & \rotatebox{90}{\texttt{to}} & \rotatebox{90}{\texttt{until}} & \rotatebox{90}{\texttt{by}} & \rotatebox{90}{\texttt{int\_lit}} & \rotatebox{90}{\texttt{double\_lit}} & \rotatebox{90}{\texttt{string\_lit}} & \rotatebox{90}{\texttt{true}} & \rotatebox{90}{\texttt{false}} & \rotatebox{90}{\textit{bin. op.}} & \rotatebox{90}{\texttt{\textminus}} & \rotatebox{90}{\texttt{!}} \\
+\arrayrulecolor{black}\hline\arrayrulecolor{black!65}
+\textit{program} &  & 1 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{prolog} &  & 2 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{func\us list} & 3b &  &  &  & 3a &  &  &  & 3a &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{func} &  &  &  &  & 4 &  &  &  & 4 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{annot} &  &  &  &  & 5b &  &  &  & 5a &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{annot\us eol} &  &  &  & 6a & 6b &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{param\us list} &  &  & 7a &  &  &  & 7b &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{param\us list\us tail} &  &  &  &  &  &  & 8b &  &  & 8a &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{param\us list\us t} &  &  & 9a &  &  &  & 9b &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{param} &  &  & 10 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{type\us opt} &  &  &  &  &  &  &  & 11b &  &  & 11a &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{type} &  &  &  &  &  &  &  &  &  &  &  & 12 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{func\us body} &  &  & 13b & 13a &  & 13b &  &  &  &  &  &  &  &  &  &  &  &  &  & 13b &  &  &  &  &  & 13b & 13b & 13b & 13b & 13b &  & 13b & 13b \\
+\rowcolor{black!8}\textit{block} &  &  &  & 14 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{stats} &  &  & 15 &  &  & 15 &  &  &  &  &  &  &  & 15 &  &  & 15 & 15 & 15 & 15 &  & 15 &  &  &  & 15 & 15 & 15 & 15 & 15 &  & 15 & 15 \\
+\rowcolor{black!8}\textit{stats\us n} &  &  & 16a &  &  & 16a &  &  &  &  &  &  & 16b & 16a &  &  & 16a & 16a & 16a & 16a &  & 16a &  &  &  & 16a & 16a & 16a & 16a & 16a &  & 16a & 16a \\
+\textit{line} &  &  & 17 &  &  & 17 &  &  &  &  &  &  &  & 19 &  &  & 17 & 17 & 17 & 18 &  & 20 &  &  &  & 17 & 17 & 17 & 17 & 17 &  & 17 & 17 \\
+\rowcolor{black!8}\textit{simple\us n} &  &  & 21b & 21b &  & 21b &  &  &  &  &  &  & 21b & 21b &  & 21a & 21b & 21b & 21b & 21b &  & 21b &  &  &  & 21b & 21b & 21b & 21b & 21b &  & 21b & 21b \\
+\textit{end} & 22b &  & 22b & 22a & 22b & 22b &  &  & 22b &  &  &  & 22b & 22b &  &  & 22b & 22b & 22b & 22b &  & 22b &  &  &  & 22b & 22b & 22b & 22b & 22b &  & 22b & 22b \\
+\rowcolor{black!8}\textit{simple} &  &  & 26 &  &  & 27 &  &  &  &  &  &  &  &  &  &  & 23 & 24 & 25 &  &  &  &  &  &  & 27 & 27 & 27 & 27 & 27 &  & 27 & 27 \\
+\textit{stat\us id} &  &  &  & 30 &  & 29 &  & 28 &  &  &  &  &  &  &  & 30 &  &  &  &  & 30 &  &  &  &  &  &  &  &  &  & 30 & 30 &  \\
+\rowcolor{black!8}\textit{ret\us val} &  &  & 31a & 31b &  & 31a &  &  &  &  &  &  &  &  &  & 31b &  &  &  & 31a & 31b &  &  &  &  & 31a & 31a & 31a & 31a & 31a &  & 31a & 31a \\
+\textit{expr\us or\us call} &  &  & 32 &  &  & 34 &  &  &  &  &  &  &  &  &  &  &  &  &  & 33 &  &  &  &  &  & 34 & 34 & 34 & 34 & 34 &  & 34 & 34 \\
+\rowcolor{black!8}\textit{after\us id} &  &  &  & 35b &  & 35a &  &  &  &  &  &  &  &  &  & 35b &  &  &  &  & 35b &  &  &  &  &  &  &  &  &  & 35b & 35b &  \\
+\textit{if\us stmt} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 36 &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{else\us part} &  &  & 37b & 37b &  & 37b &  &  &  &  &  &  & 37b & 37b &  & 37b & 37b & 37b & 37b & 37b & 37a & 37b &  &  &  & 37b & 37b & 37b & 37b & 37b &  & 37b & 37b \\
+\textit{branch} &  &  & 38c & 38a &  & 38c &  &  &  &  &  &  &  &  &  &  & 38c & 38c & 38c & 38b &  &  &  &  &  & 38c & 38c & 38c & 38c & 38c &  & 38c & 38c \\
+\rowcolor{black!8}\textit{for\us stmt} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 39 &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{for\us head} &  &  & 40 & 41 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{gen} &  &  & 42 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{range\us tail} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 43a & 43b &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{by\us opt} &  &  &  & 44b &  &  &  &  &  &  &  &  &  &  & 44b &  &  &  &  & 44b &  &  &  &  & 44a &  &  &  &  &  &  &  &  \\
+\textit{guards} &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 45b &  &  &  &  & 45a &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{guards\us nl} &  &  &  &  &  &  &  &  &  &  &  &  & 46b &  &  &  &  &  &  & 46a &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{body} &  &  & 47b & 47a &  & 47b &  &  &  &  &  &  &  &  &  &  & 47b & 47b & 47b & 47c &  &  &  &  &  & 47b & 47b & 47b & 47b & 47b &  & 47b & 47b \\
+\rowcolor{black!8}\textit{arg\us list} &  &  & 48a &  &  & 48a & 48b &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 48a & 48a & 48a & 48a & 48a &  & 48a &  \\
+\textit{arg\us list\us tail} &  &  &  &  &  &  & 49b &  &  & 49a &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\rowcolor{black!8}\textit{arg\us list\us t} &  &  & 50a &  &  & 50a & 50b &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 50a & 50a & 50a & 50a & 50a &  & 50a &  \\
+\textit{term} &  &  & 51a &  &  & 51g &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 51b & 51c & 51d & 51e & 51f &  & 51h &  \\
+\rowcolor{black!8}\textit{if\us expr} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 52 &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{value\us branch} &  &  & 53b & 53a &  & 53b &  &  &  &  &  &  &  &  &  &  &  &  &  & 53b &  &  &  &  &  & 53b & 53b & 53b & 53b & 53b &  & 53b & 53b \\
+\rowcolor{black!8}\textit{num\us lit} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 54a & 54b &  &  &  &  &  &  \\
+\arrayrulecolor{black}\hline\arrayrulecolor{black!65}
+\end{tabular}
+\arrayrulecolor{black}
