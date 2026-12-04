@@ -1,0 +1,874 @@
+% Projekt: prekladac IFJ26
+% Subor: dokumentace.tex
+% Preklad: tectonic dokumentace.tex   (alebo xelatex / pdflatex, pripadne Overleaf)
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}
+\fi
+\usepackage[slovak,shorthands=off]{babel}
+\usepackage[a4paper,left=2.2cm,right=2.2cm,top=2.2cm,bottom=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{multicol}
+\usepackage{pdflscape}
+\usepackage{afterpage}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\emergencystretch=1.5em
+% volnejsie pravidla pre umiestnenie obrazkov
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\setlist{itemsep=0.15em,topsep=0.2em,parsep=0pt,leftmargin=1.4em}
+
+% identifikator z kodu
+\newcommand{\id}[1]{\texttt{#1}}
+% neterminal, terminal a pravidlo gramatiky
+% v menach neterminalov sa pouzije kratsi podciarkovnik
+\newcommand{\us}{\kern0.06em\rule[-0.25ex]{0.36em}{0.45pt}\kern0.06em}
+\newcommand{\nt}[1]{$\langle${\let\_\us\textit{#1}}$\rangle$}
+\newcommand{\tm}[1]{\texttt{#1}}
+\newcommand{\eps}{$\varepsilon$}
+\newcommand{\rl}[3]{\par\noindent\hangindent=3.4em\hangafter=1%
+  \makebox[2.5em][r]{#1.}\hspace{0.5em}#2 $\to$ #3}
+
+% styl stavov a hran automatu
+\tikzset{
+  st/.style={draw, ellipse, minimum height=6.4mm, minimum width=8.5mm,
+             inner sep=1.3pt, font=\scriptsize\ttfamily},
+  fin/.style={st, double, double distance=1pt},
+  lab/.style={font=\scriptsize, inner sep=1.6pt},
+  hr/.style={->, >=Stealth, semithick},
+}
+
+\begin{document}
+% kratsi podciarkovnik v beznom texte (get_token, inferred_type, ...)
+\let\ttunderscore\_
+\renewcommand{\_}{\ifdim\fontdimen3\font=0pt \ttunderscore\else\us\fi}
+
+% ---------------------------------------------------------------- prva strana
+\begin{center}
+  {\large Vysoké učení technické v Brně\\[0.1em] Fakulta informačních technologií}\\[1.4em]
+  {\LARGE\bfseries Dokumentácia k projektu z predmetov IFJ a IAL}\\[0.5em]
+  {\Large Implementácia prekladača imperatívneho jazyka IFJ26}\\[0.6em]
+  {\large Tím xstania00, variant TRP-izp}
+\end{center}
+
+\vspace{0.4em}
+\begin{center}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Meno a priezvisko & Login & Osobné číslo & Podiel bodov \\
+\midrule
+\textbf{Adrián Staník} (vedúci) & \textbf{xstania00} & \textbf{281819} & 25 \% \\
+David Sládek    & xsladed00 & 282267 & 25 \% \\
+Daniel Strempek & xstremd00 & 281929 & 25 \% \\
+Michal Širilla  & xsirilm00 & 282496 & 25 \% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{tabular}{@{}ll@{}}
+Variant zadania: & TRP-izp (tabuľka s rozptýlenými položkami, implicitné zreťazenie) \\
+Implementované rozšírenia: & BOOLTHEN, CONTROL \\
+Repozitár: & \url{https://github.com/DanielStrempek/ifj26} \\
+\end{tabular}
+
+\vspace{0.6em}
+
+% ------------------------------------------------------------ rozdelenie prace
+\section{Rozdelenie práce}
+
+Prácu sme si rozdelili na štyri časti hneď po výbere zadania. Každý robil na svojich
+moduloch, autor je uvedený aj v hlavičke každého súboru. Body delíme rovnomerne.
+
+\begin{description}[leftmargin=1.4em,itemsep=0.2em,topsep=0.2em]
+  \item[Daniel Strempek] -- lexikálny analyzátor (scanner), pomocné moduly dstring
+        a stack, precedenčná analýza výrazov a ich typová kontrola (expr.c), kostra
+        projektu a Makefile, časť main.c, kontrola väčšiny pull requestov.
+  \item[David Sládek] -- LL gramatika, LL tabuľka a precedenčná tabuľka, syntaktický analyzátor
+        (parser), návrh a implementácia stromu programu (Ast).
+  \item[Michal Širilla] -- tabuľka s rozptýlenými položkami (hashtable), tabuľka symbolov
+        (symtable), semantická analýza (semantic), návratové kódy (error.h),
+        pospájanie modulov do jedného celku a jeho testovanie.
+  \item[Adrián Staník] -- generátor cieľového kódu vrátane vstavaných funkcií
+        (generator), časť main.c, vedenie tímu a odovzdanie.
+\end{description}
+
+% ----------------------------------------------------------------- spolupraca
+\section{Spolupráca, revízie, testovanie a formátovanie}
+
+\textbf{Spolupráca.} Komunikovali sme hlavne cez Discord, Instagram a osobne. Kód je v súkromnom
+repozitári na GitHube. Každá časť vznikala na vlastnej vetve (feat/parser, feat/symtable,
+feat/generator, \dots) a do vetvy main sa dostala cez pull request.
+Tvar správ commitov sme si vopred nedohodli, postupne sme prešli na tvar
+typ(modul):~popis podľa Conventional Commits~\cite{commits}. Moduly sa stretávajú
+v hlavičkových súboroch (token, AST, tabuľka symbolov); semantická analýza bola najprv
+písaná proti provizórnemu stromu a po dokončení hlavičky Ast.h upravená naň.
+
+\textbf{Revízie a schvaľovanie PR.} Pull requesty väčšinou prezeral a zlučoval Daniel, ktorý
+repozitár spravuje. Keď nebol dostupný, urobil to iný člen tímu.
+
+\textbf{Testovanie.}
+\begin{itemize}
+  \item Jednotkové testy modulov hashtable, symtable a semantic: malé programy
+        v~C, ktoré porovnávajú očakávanú a skutočnú hodnotu (bez testovacieho rámca), spolu asi
+        180 kontrol. Testy semantiky si strom programu skladajú ručne, takže nepotrebujú parser.
+  \item Testy celého prekladača: krátke programy v IFJ26, správne aj chybné, ku každému
+        očakávaný návratový kód a výstup. Skript ich preloží, výsledok spustí v interprete
+        ic26int a porovná.
+  \item Práca s pamäťou: valgrind a preklad s -fsanitize=address,undefined;
+        statická kontrola nástrojom cppcheck.
+  \item Pokusné odovzdanie: všetky kategórie základného zadania prešli na 100~\% okrem
+        syntaktických chýb (96~\%), BOOLTHEN 91~\%, CONTROL 93~\%. Čo za zvyšnými
+        percentami je, píšeme v kapitole~\ref{sec:nevie}.
+\end{itemize}
+
+\textbf{Formátovanie.} clang-format so štýlom WebKit, spúšťa sa cieľom make format.
+
+% --------------------------------------------------------------- architektura
+\section{Architektúra prekladača}
+
+Prekladač je viacprechodový. Zdrojový text sa číta iba raz a celý sa prevedie na abstraktný
+syntaktický strom (AST). Nad hotovým stromom potom pracuje semantická analýza a po nej
+generátor. Poradie fáz riadi main.c: pri prvej chybe sa hlásenie vypíše na stderr,
+preklad skončí príslušným návratovým kódom a na stdout sa nevypíše nič, pretože
+generátor sa spúšťa až po úspešnej semantickej analýze.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=Stealth,
+    mod/.style={draw, rounded corners=2pt, minimum width=4.6cm, minimum height=1.0cm,
+                align=center, font=\small, fill=black!4},
+    side/.style={draw, rounded corners=2pt, minimum width=3.5cm, minimum height=0.95cm,
+                 align=center, font=\small},
+    io/.style={draw, dashed, minimum width=4.6cm, minimum height=0.7cm, align=center,
+               font=\small},
+    fl/.style={->, semithick},
+    tx/.style={font=\scriptsize, align=left, inner sep=2pt},
+  ]
+  \node[io]  (in)   at (0, 0)    {stdin: zdrojový text IFJ26};
+  \node[mod] (scan) at (0,-1.75) {Lexikálny analyzátor\\ scanner};
+  \node[mod] (pars) at (0,-3.95) {Syntaktický analyzátor\\ parser (rekurzívny zostup)};
+  \node[mod] (sem)  at (0,-6.15) {Semantická analýza\\ semantic};
+  \node[mod] (gen)  at (0,-8.35) {Generátor kódu\\ generator};
+  \node[io]  (out)  at (0,-10.1) {stdout: program v IFJcode26};
+
+  \node[side, minimum width=3.0cm] (help) at (-6.5,-1.75) {dstring, stack};
+  \node[side, minimum width=3.0cm] (sym)  at (-6.5,-6.15) {Tabuľka symbolov\\ symtable};
+  \node[side, minimum width=3.0cm] (ht)   at (-6.5,-8.35) {TRP\\ hashtable};
+  \node[side] (expr) at (6.0,-5.05)  {Výrazy expr\\ precedenčná analýza,\\ typy výrazov};
+  \node[side, dashed] (err) at (6.0,-1.75) {stderr: hlásenie chyby,\\ návratový kód};
+
+  \draw[fl] (in) -- node[tx, right] {znaky} (scan);
+  \draw[fl] (scan) -- node[tx, left, align=right] {Token (druh, text, hodnota, riadok),\\
+                                       po jednom cez get\_token} (pars);
+  \draw[fl] (pars) -- node[tx, right] {AST celého programu} (sem);
+  \draw[fl] (sem) -- node[tx, right] {AST s doplnenými typmi\\ (inferred\_type)} (gen);
+  \draw[fl] (gen) -- node[tx, right] {inštrukcie IFJcode26} (out);
+
+  \draw[fl, <->] (scan) -- node[tx, above] {text lexémy,} node[tx, below] {úrovne odsadenia} (help);
+  \draw[fl, <->] (sem) -- node[tx, above] {VarInfo,} node[tx, below] {FuncInfo} (sym);
+  \draw[fl, <->] (sym) -- node[tx, right] {meno $\to$ ukazovateľ} (ht);
+
+  \draw[fl, <->] (pars.east) -- node[tx, above right, pos=0.45] {tokeny výrazu / podstrom AST}
+        (expr.north west);
+  \draw[fl, <->] (sem.east) -- node[tx, below right, pos=0.45] {podstrom výrazu / jeho typ}
+        (expr.south west);
+
+  \draw[fl, dashed] (scan) -- (err);
+  \draw[fl, dashed] (pars.north east) -- (err.south west);
+\end{tikzpicture}
+\caption{Bloková schéma prekladača. Plné šípky sú dátové toky, popis pri šípke hovorí,
+v akej štruktúre sa dáta odovzdávajú. Chybu môže rovnako ako prvé dve fázy ohlásiť aj
+semantická analýza.}
+\label{fig:schema}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Scanner $\to$ parser.} Parser si pýta tokeny po jednom funkciou
+        get\_token. Token nesie druh, pri identifikátore a reťazci kópiu textu, pri čísle
+        hodnotu a vždy číslo riadku.
+  \item \textbf{Parser $\leftrightarrow$ výrazy.} Kde gramatika čaká výraz, parser zavolá
+        expr\_parse a tá si berie tokeny z tej istej štruktúry Parser. Vráti podstrom
+        výrazu a nechá nespracovaný prvý token, ktorý už do výrazu nepatrí.
+  \item \textbf{Parser $\to$ semantika.} Odovzdáva sa ukazovateľ na koreň AST
+        (AST\_PROGRAM), strom je v tej chvíli úplný.
+  \item \textbf{Semantika $\leftrightarrow$ tabuľka symbolov.} Semantická analýza do tabuľky
+        zapisuje funkcie a premenné a hľadá v nej; typy vnútri výrazov jej zisťuje
+        expr\_get\_type. Tabuľku s rozptýlenými položkami používa iba symtable,
+        zvyšok prekladača ju nevolá.
+  \item \textbf{Semantika $\to$ generátor.} Ten istý strom, v uzloch má navyše zapísané typy.
+        Generátor už tabuľku symbolov nepoužíva (premenné si eviduje sám) a kód vypisuje
+        priamo na stdout.
+\end{itemize}
+
+% ---------------------------------------------------------- lexikalna analyza
+\section{Lexikálna analýza}
+
+Lexikálny analyzátor je konečný automat nad znakmi zo štandardného vstupu (funkcia
+read\_token a jej pomocné funkcie, stavy sú hodnoty výčtových typov). Diagram je kvôli
+čitateľnosti rozdelený na štyri časti (obr.~\ref{fig:fa-op} až \ref{fig:fa-str}), všetky
+začínajú v tom istom počiatočnom stave~S. Koncové stavy majú dvojitý okraj. Ak
+v koncovom stave príde znak, pre ktorý z neho nevedie hrana, znak sa vráti na vstup
+(ungetc) a vydá sa token. V nekoncovom stave je to lexikálna chyba (kód~1); chybový
+stav v diagramoch nekreslíme. Miesta, kde je chybou aj znak bez hrany v koncovom stave
+(za nulou a za @main), sú uvedené v popise príslušného obrázka.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[st] (S) at (0,0) {S};
+  \draw[hr] (-1.0,0) -- (S);
+
+  \node[fin] (ID)  at (3.4, 3.9)  {ID};
+  \node[st]  (US)  at (-0.5, 3.9) {PODCIARK};
+  \node[fin] (LT)  at (3.4, 2.9)  {MENSIE};
+  \node[fin] (GT)  at (3.4, 1.95) {VACSIE};
+  \node[fin] (AS)  at (3.4, 1.0)  {PRIRADENIE};
+  \node[fin] (ZN)  at (4.6, 0)    {ZNAK};
+  \node[fin] (NO)  at (3.4,-1.0)  {NEGACIA};
+  \node[st]  (A1)  at (3.4,-1.95) {AND\_1};
+  \node[st]  (O1)  at (3.4,-2.9)  {OR\_1};
+  \node[st]  (M0)  at (3.4,-3.85) {MAIN};
+
+  \node[fin] (LE)  at (7.0, 3.45) {MENSIE\_ROVNE};
+  \node[fin] (AR)  at (9.6, 2.9)  {SIPKA};
+  \node[fin] (GE)  at (7.0, 1.95) {VACSIE\_ROVNE};
+  \node[fin] (EQ)  at (7.0, 1.0)  {ROVNE};
+  \node[fin] (NE)  at (7.0,-1.0)  {NEROVNE};
+  \node[fin] (AN)  at (7.0,-1.95) {AND};
+  \node[fin] (OR)  at (7.0,-2.9)  {OR};
+
+  \node[st]  (M1)  at (5.8,-3.85) {MAIN\_1};
+  \node[st]  (M2)  at (8.2,-3.85) {MAIN\_2};
+  \node[st]  (M3)  at (10.6,-3.85) {MAIN\_3};
+  \node[fin] (M4)  at (13.0,-3.85) {MAIN\_4};
+
+  \draw[hr] (S) -- node[lab, sloped, above, pos=0.55] {a--z, A--Z} (ID);
+  \draw[hr] (S) -- node[lab, left, pos=0.5] {\texttt{\_}} (US);
+  \draw[hr] (US) -- node[lab, above] {a--z, A--Z, 0--9, \texttt{\_}} (ID);
+  \draw[hr] (ID) edge[loop right] node[lab] {a--z, A--Z, 0--9, \texttt{\_}} (ID);
+  \draw[hr] (S) -- node[lab, below right, pos=0.74, inner sep=1pt] {\texttt{<}} (LT);
+  \draw[hr] (S) -- node[lab, below right, pos=0.76, inner sep=1pt] {\texttt{>}} (GT);
+  \draw[hr] (S) -- node[lab, above left, pos=0.78, inner sep=1pt] {\texttt{=}} (AS);
+  \draw[hr] (S) -- node[lab, above, pos=0.52] {\texttt{+ - * ( ) , : ;}} (ZN);
+  \draw[hr] (S) -- node[lab, below left, pos=0.78, inner sep=1pt] {\texttt{!}} (NO);
+  \draw[hr] (S) -- node[lab, above right, pos=0.76, inner sep=1pt] {\texttt{\&}} (A1);
+  \draw[hr] (S) -- node[lab, above right, pos=0.74, inner sep=1pt] {\texttt{|}} (O1);
+  \draw[hr] (S) -- node[lab, below left, pos=0.7] {\texttt{@}} (M0);
+
+  \draw[hr] (LT) -- node[lab, above, pos=0.45] {\texttt{=}} (LE);
+  \draw[hr] (LT) -- node[lab, below, pos=0.8] {\texttt{-}} (AR);
+  \draw[hr] (GT) -- node[lab, above] {\texttt{=}} (GE);
+  \draw[hr] (AS) -- node[lab, above] {\texttt{=}} (EQ);
+  \draw[hr] (NO) -- node[lab, above] {\texttt{=}} (NE);
+  \draw[hr] (A1) -- node[lab, above] {\texttt{\&}} (AN);
+  \draw[hr] (O1) -- node[lab, above] {\texttt{|}} (OR);
+
+  \draw[hr] (M0) -- node[lab, above] {m} (M1);
+  \draw[hr] (M1) -- node[lab, above] {a} (M2);
+  \draw[hr] (M2) -- node[lab, above] {i} (M3);
+  \draw[hr] (M3) -- node[lab, above] {n} (M4);
+
+  \node[font=\scriptsize, align=left, anchor=north west, draw, inner sep=4pt] at (9.2,1.9) {%
+    \begin{tabular}{@{}ll@{}}
+      \multicolumn{2}{@{}l}{\textbf{Koncový stav $\to$ token}}\\[0.2em]
+      \id{ID} & identifikátor alebo kľúčové slovo\\
+      \id{ZNAK} & operátor alebo oddeľovač\\
+      \id{SIPKA} & \texttt{<-} v cykle for\\
+      \id{NEGACIA} & \texttt{!}\\
+      \id{AND}, \id{OR} & \texttt{\&\&}, \texttt{||}\\
+      \id{MAIN\_4} & anotácia @main\\
+    \end{tabular}};
+\end{tikzpicture}
+\caption{Automat, časť 1: identifikátory, operátory, oddeľovače a anotácia @main.
+Samotný podčiarkovník nie je identifikátor, preto je stav PODCIARK nekoncový.
+Za @main nesmie pokračovať písmeno, číslica ani podčiarkovník.}
+\label{fig:fa-op}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering
+\begin{tikzpicture}
+  \node[st] (S) at (0,0) {S};
+  \draw[hr] (-1.0,0) -- (S);
+  \draw[hr] (S) to[out=140, in=100, looseness=9] node[lab, above left] {medzera, tabulátor} (S);
+
+  \node[fin] (DIV) at (3.6, 0)   {DELENIE};
+  \node[st]  (LC)  at (7.4, 0)   {RIADK\_KOM};
+  \node[fin] (EOL) at (5.5, 1.7) {EOL};
+  \node[fin] (EOF) at (10.2, 1.7) {EOF};
+  \node[st]  (BL)  at (3.6,-2.4) {BLOK};
+  \node[st]  (EB)  at (0,  -2.4) {END\_BLOK};
+  \node[st]  (BS)  at (7.4,-2.4) {BLOK\_LOMKA};
+
+  \draw[hr] (S) -- node[lab, above] {\texttt{/}} (DIV);
+  \draw[hr] (DIV) -- node[lab, above] {\texttt{/}} (LC);
+  \draw[hr] (LC) edge[loop right] node[lab] {iné} (LC);
+  \draw[hr] (LC) -- node[lab, below left, pos=0.55] {\texttt{\textbackslash n}} (EOL);
+  \draw[hr] (LC) -- node[lab, below right, pos=0.5] {koniec súboru} (EOF);
+  \draw[hr] (S) to[out=50, in=180] node[lab, above, pos=0.65] {\texttt{\textbackslash n}} (EOL);
+  \draw[hr] (S) to[out=72, in=150, looseness=0.85] node[lab, above, pos=0.55] {koniec súboru} (EOF);
+
+  \draw[hr] (DIV) -- node[lab, right] {\texttt{*}\ \ [$h := 1$]} (BL);
+  \draw[hr] (BL) edge[loop below] node[lab] {iné} (BL);
+  \draw[hr] (BL) to[bend right=18] node[lab, above] {\texttt{*}} (EB);
+  \draw[hr] (EB) to[bend right=18] node[lab, below] {iné;\ \ \texttt{/}\ [$h{-}{-}$, $h > 0$]} (BL);
+  \draw[hr] (EB) edge[loop left] node[lab] {\texttt{*}} (EB);
+  \draw[hr] (EB) -- node[lab, left] {\texttt{/}\ [$h{-}{-}$, $h = 0$]} (S);
+  \draw[hr] (BL) to[bend left=18] node[lab, above] {\texttt{/}} (BS);
+  \draw[hr] (BS) to[bend left=18] node[lab, below] {iné;\ \ \texttt{*}\ [$h{+}{+}$]} (BL);
+  \draw[hr] (BS) edge[loop right] node[lab] {\texttt{/}} (BS);
+\end{tikzpicture}
+\caption{Automat, časť 2: biele znaky, konce riadkov a komentáre. $h$ je počítadlo hĺbky
+vnorenia blokových komentárov, podmienka v hranatých zátvorkách sa vyhodnotí po úprave
+počítadla. \uv{Iné} v blokovom komentári neznamená koniec súboru: koniec súboru
+v neukončenom blokovom komentári je lexikálna chyba.}
+\label{fig:fa-kom}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering
+\begin{tikzpicture}
+  \node[st] (S) at (0,0) {S};
+  \draw[hr] (-1.0,0) -- (S);
+
+  \node[fin] (CC)  at (3.0, 1.3) {CELE\_CISLO};
+  \node[st]  (NP)  at (0.8, 2.9) {NEPLATNE};
+  \node[fin] (NU)  at (3.0,-1.3) {NULA};
+  \node[fin] (DOT) at (3.0,-3.1) {DOT};
+  \node[st]  (ND)  at (5.7, 0)   {NEPL\_DES};
+  \node[fin] (DE)  at (8.4, 0)   {DESATINNE};
+  \node[st]  (PD)  at (8.4, 1.8) {PODCIARK\_DES};
+  \node[st]  (NX)  at (11.1, 0)  {NEPL\_EXP};
+  \node[st]  (N2)  at (12.5, 1.5) {NEPL\_EXP\_2};
+  \node[fin] (EX)  at (13.9, 0)  {EXP};
+  \node[st]  (PE)  at (14.6,-1.9) {PODCIARK\_EXP};
+  \node[fin] (PR)  at (11.1,-3.0) {PRIPONA};
+
+  \draw[hr] (S) -- node[lab, above left, pos=0.6] {1--9} (CC);
+  \draw[hr] (S) -- node[lab, below left, pos=0.6] {0} (NU);
+  \draw[hr] (S) -- node[lab, below left, pos=0.6] {\texttt{.}} (DOT);
+
+  \draw[hr] (CC) to[out=-60, in=-120, looseness=7] node[lab, below] {0--9} (CC);
+  \draw[hr] (CC) to[bend right=16] node[lab, above right, pos=0.5] {\texttt{\_}} (NP);
+  \draw[hr] (NP) to[bend right=16] node[lab, below left, pos=0.5] {0--9} (CC);
+  \draw[hr] (NP) edge[loop above] node[lab] {\texttt{\_}} (NP);
+
+  \draw[hr] (CC) -- node[lab, above right, pos=0.45] {\texttt{.}} (ND);
+  \draw[hr] (NU) -- node[lab, below right, pos=0.45] {\texttt{.}} (ND);
+  \draw[hr] (ND) -- node[lab, above] {0--9} (DE);
+  \draw[hr] (DOT) -- node[lab, below right, pos=0.2] {0--9} (DE);
+
+  \draw[hr] (DE) to[out=-60, in=-120, looseness=7] node[lab, below] {0--9} (DE);
+  \draw[hr] (DE) to[bend left=24] node[lab, left] {\texttt{\_}} (PD);
+  \draw[hr] (PD) to[bend left=24] node[lab, right] {0--9} (DE);
+  \draw[hr] (PD) edge[loop left] node[lab] {\texttt{\_}} (PD);
+  \draw[hr] (DE) -- node[lab, above] {e, E} (NX);
+  \draw[hr] (DE) -- node[lab, above right, pos=0.6] {d, D} (PR);
+
+  \draw[hr] (CC) .. controls (5.4,4.1) and (9.9,3.8) .. node[lab, above, pos=0.5] {e, E} (NX);
+  \draw[hr] (NU) .. controls (5.6,-2.7) and (9.2,-2.0) .. node[lab, below, pos=0.55] {e, E} (NX);
+
+  \draw[hr] (NX) -- node[lab, above] {0--9} (EX);
+  \draw[hr] (NX) -- node[lab, above left, pos=0.5] {+, $-$} (N2);
+  \draw[hr] (N2) -- node[lab, above right, pos=0.5] {0--9} (EX);
+  \draw[hr] (EX) edge[loop right] node[lab] {0--9} (EX);
+  \draw[hr] (EX) to[bend left=20] node[lab, right] {\texttt{\_}} (PE);
+  \draw[hr] (PE) to[bend left=20] node[lab, left] {0--9} (EX);
+  \draw[hr] (PE) edge[loop below] node[lab] {\texttt{\_}} (PE);
+  \draw[hr] (EX) -- node[lab, above left, pos=0.55] {d, D} (PR);
+\end{tikzpicture}
+\caption{Automat, časť 3: číselné literály a bodka. CELE\_CISLO a NULA vydajú
+celé číslo, DESATINNE, EXP a PRIPONA desatinné číslo, DOT token bodky.
+Za nulou v stave NULA nesmie nasledovať číslica ani podčiarkovník, je to lexikálna chyba
+(zápis 07 teda nie sú dva tokeny).}
+\label{fig:fa-cis}
+\end{figure}
+
+\begin{figure}[!tb]
+\centering
+\begin{tikzpicture}
+  \node[st] (S) at (0,0) {S};
+  \draw[hr] (-1.0,0) -- (S);
+
+  \node[st]  (P1) at (2.9, 0)    {PRAZDNY\_STR};
+  \node[fin] (P2) at (6.3, 1.7)  {PRAZDNY\_STR\_2};
+  \node[st]  (ST) at (6.3,-0.9)  {STRING};
+  \node[fin] (SK) at (9.7,-0.9)  {STRING\_KONIEC};
+  \node[st]  (LO) at (6.3,-2.9)  {LOMKA};
+  \node[st]  (VR) at (9.7, 1.7)  {VIACRIADKOVY};
+  \node[st]  (U1) at (13.2, 1.7) {UVODZOVKY\_1};
+  \node[st]  (U2) at (13.2,-0.4) {UVODZOVKY\_2};
+  \node[fin] (U3) at (13.2,-2.5) {UVODZOVKY\_3};
+
+  \draw[hr] (S) -- node[lab, above] {\texttt{"}} (P1);
+  \draw[hr] (P1) -- node[lab, above left, pos=0.5] {\texttt{"}} (P2);
+  \draw[hr] (P1) -- node[lab, above right, pos=0.45] {iné} (ST);
+  \draw[hr] (P1) -- node[lab, below left, pos=0.4] {\texttt{\textbackslash}} (LO);
+
+  \draw[hr] (ST) edge[loop above] node[lab] {iné} (ST);
+  \draw[hr] (ST) -- node[lab, above] {\texttt{"}} (SK);
+  \draw[hr] (ST) to[bend right=30] node[lab, left] {\texttt{\textbackslash}} (LO);
+  \draw[hr] (LO) to[bend right=30] node[lab, right, pos=0.5] {\texttt{n t r \textbackslash\ "}} (ST);
+
+  \draw[hr] (P2) -- node[lab, above] {\texttt{"}} (VR);
+  \draw[hr] (VR) edge[loop above] node[lab] {iné} (VR);
+  \draw[hr] (VR) to[bend left=14] node[lab, above] {\texttt{"}} (U1);
+  \draw[hr] (U1) to[bend left=14] node[lab, below] {iné} (VR);
+  \draw[hr] (U1) -- node[lab, right] {\texttt{"}} (U2);
+  \draw[hr] (U2) -- node[lab, below left, pos=0.45] {iné} (VR);
+  \draw[hr] (U2) -- node[lab, right] {\texttt{"}} (U3);
+\end{tikzpicture}
+\caption{Automat, časť 4: reťazce. PRAZDNY\_STR\_2 je prázdny reťazec (dve úvodzovky za sebou),
+tri úvodzovky začínajú viacriadkový reťazec. \uv{Iné} v jednoriadkovom reťazci neznamená
+koniec riadku ani koniec súboru, vo viacriadkovom iba koniec súboru.}
+\label{fig:fa-str}
+\end{figure}
+
+\textbf{Odchýlky od konečného automatu.}
+\begin{itemize}
+  \item \textbf{Odsadenie.} Nad automatom je druhá vrstva (next\_token), ktorá má na
+        zásobníku (stack) úrovne odsadenia otvorených blokov. Pri prvom tokene riadku
+        porovná počet medzier s vrchom zásobníka a pred token vloží INDENT alebo jeden či
+        viac tokenov DEDENT; samotný token si na ten čas odloží. Odsadenie, ktoré nesedí
+        so žiadnou otvorenou úrovňou, a tabulátor v odsadení sú lexikálne chyby. Na konci
+        súboru vrstva doplní EOL (ak chýba) a DEDENT za každý otvorený blok.
+  \item \textbf{Konce riadkov.} Prázdne riadky a riadky iba s komentárom sa preskočia. Vnútri
+        okrúhlych zátvoriek (počítadlo paren\_depth) sa EOL nevydáva, pokračovací
+        riadok tam ale musí byť odsadený viac než začiatok príkazu.
+  \item \textbf{Vnorené blokové komentáre} potrebujú počítadlo hĺbky (obr.~\ref{fig:fa-kom}).
+        Za viacriadkovým komentárom smú byť do konca riadku už len medzery.
+  \item \textbf{Kľúčové slová} nemajú vlastné stavy. Načíta sa celý identifikátor a ten sa
+        porovná so zoznamom kľúčových slov. Slová \uv{to}, \uv{until} a \uv{by} z rozšírenia
+        CONTROL ostávajú identifikátormi a rozlíši ich až parser. Stav PODCIARK
+        z obr.~\ref{fig:fa-op} v kóde nie je samostatný stav: po načítaní celého slova sa
+        skontroluje, či to nie je iba jeden podčiarkovník.
+  \item \textbf{Hodnoty.} Text lexémy sa skladá do dynamického reťazca (dstring). Escape
+        sekvencie v reťazcoch nahrádza skutočným znakom už scanner. Podčiarkovníky v číslach
+        a prípona d alebo D sa do textu neukladajú, hodnotu čísla potom vypočíta
+        strtoll alebo strtod.
+\end{itemize}
+
+% ------------------------------------------------------- syntakticka analyza
+\section{Syntaktická analýza}
+
+\subsection{LL gramatika a rekurzívny zostup}
+
+Všetko okrem výrazov spracúva rekurzívny zostup (parser.c) podľa gramatiky v
+tab.~\ref{tab:gram}. Takmer každý neterminál má svoju funkciu parse\_*; zoznamy
+parametrov, argumentov a príkazov sú v kóde prepísané na cykly. Stav analýzy je v štruktúre
+Parser: jeden token dopredu a príznak, či bol posledný spracovaný token DEDENT.
+Počas analýzy sa rovno stavia AST.
+
+Terminály EXPR a EXPR\_REST znamenajú výraz, ktorý spracuje precedenčná analýza
+(kap.~\ref{sec:expr}). EXPR\_REST je zvyšok výrazu, ktorého prvý identifikátor parser už
+prečítal, aby zistil, či nejde o priradenie alebo volanie funkcie. Tento identifikátor
+odovzdá ďalej ako hotový uzol.
+
+\begin{table}[p]
+\caption{LL gramatika. Číslo a písmeno pravidla sa používa v LL tabuľke.}
+\label{tab:gram}
+\footnotesize
+\setlength{\columnsep}{1.6em}
+\begin{multicols}{2}
+\rl{1}{\nt{program}}{\nt{prolog} \nt{func\_list} \tm{EOF}}
+\rl{2}{\nt{prolog}}{\tm{import} \tm{id} \tm{.} \tm{*} \tm{EOL}}
+\rl{3a}{\nt{func\_list}}{\nt{func} \nt{func\_list}}
+\rl{3b}{\nt{func\_list}}{\eps}
+\rl{4}{\nt{func}}{\nt{annot} \tm{def} \tm{id} \tm{(} \nt{param\_list} \tm{)} \nt{type\_opt} \tm{=} \nt{func\_body}}
+\rl{5a}{\nt{annot}}{\tm{@main} \nt{annot\_eol}}
+\rl{5b}{\nt{annot}}{\eps}
+\rl{6a}{\nt{annot\_eol}}{\tm{EOL}}
+\rl{6b}{\nt{annot\_eol}}{\eps}
+\rl{7a}{\nt{param\_list}}{\nt{param} \nt{param\_list\_tail}}
+\rl{7b}{\nt{param\_list}}{\eps}
+\rl{8a}{\nt{param\_list\_tail}}{\tm{,} \nt{param\_list\_t}}
+\rl{8b}{\nt{param\_list\_tail}}{\eps}
+\rl{9a}{\nt{param\_list\_t}}{\nt{param} \nt{param\_list\_tail}}
+\rl{9b}{\nt{param\_list\_t}}{\eps}
+\rl{10}{\nt{param}}{\tm{id} \tm{:} \nt{type}}
+\rl{11a}{\nt{type\_opt}}{\tm{:} \nt{type}}
+\rl{11b}{\nt{type\_opt}}{\eps}
+\rl{12a}{\nt{type}}{\tm{Int}}
+\rl{12b}{\nt{type}}{\tm{Double}}
+\rl{12c}{\nt{type}}{\tm{String}}
+\rl{12d}{\nt{type}}{\tm{Unit}}
+\rl{12e}{\nt{type}}{\tm{Boolean}}
+\rl{13a}{\nt{func\_body}}{\nt{block} \nt{end}}
+\rl{13b}{\nt{func\_body}}{\nt{expr\_or\_call} \nt{end}}
+\rl{14}{\nt{block}}{\tm{EOL} \tm{INDENT} \nt{stats} \tm{DEDENT}}
+\rl{15}{\nt{stats}}{\nt{line} \nt{stats\_n}}
+\rl{16a}{\nt{stats\_n}}{\nt{line} \nt{stats\_n}}
+\rl{16b}{\nt{stats\_n}}{\eps}
+\rl{17}{\nt{line}}{\nt{simple} \nt{simple\_n}}
+\rl{18}{\nt{line}}{\nt{if\_stmt} \nt{simple\_n}}
+\rl{19}{\nt{line}}{\tm{while} \tm{EXPR} \tm{do} \nt{block} \nt{end}}
+\rl{20}{\nt{line}}{\nt{for\_stmt} \nt{simple\_n}}
+\rl{21a}{\nt{simple\_n}}{\tm{;} \nt{simple} \nt{simple\_n}}
+\rl{21b}{\nt{simple\_n}}{\nt{end}}
+\rl{22a}{\nt{end}}{\tm{EOL}}
+\rl{22b}{\nt{end}}{\eps}
+\rl{23}{\nt{simple}}{\tm{val} \tm{id} \nt{type\_opt} \tm{=} \nt{expr\_or\_call}}
+\rl{24}{\nt{simple}}{\tm{var} \tm{id} \nt{type\_opt} \tm{=} \nt{expr\_or\_call}}
+\rl{25}{\nt{simple}}{\tm{return} \nt{ret\_val}}
+\rl{26}{\nt{simple}}{\tm{id} \nt{stat\_id}}
+\rl{27}{\nt{simple}}{\tm{EXPR}}
+\rl{28}{\nt{stat\_id}}{\tm{=} \nt{expr\_or\_call}}
+\rl{29}{\nt{stat\_id}}{\tm{(} \nt{arg\_list} \tm{)}}
+\rl{30}{\nt{stat\_id}}{\tm{EXPR\_REST}}
+\rl{31a}{\nt{ret\_val}}{\nt{expr\_or\_call}}
+\rl{31b}{\nt{ret\_val}}{\eps}
+\rl{32}{\nt{expr\_or\_call}}{\tm{id} \nt{after\_id}}
+\rl{33}{\nt{expr\_or\_call}}{\nt{if\_expr}}
+\rl{34}{\nt{expr\_or\_call}}{\tm{EXPR}}
+\rl{35a}{\nt{after\_id}}{\tm{(} \nt{arg\_list} \tm{)}}
+\rl{35b}{\nt{after\_id}}{\tm{EXPR\_REST}}
+\rl{36}{\nt{if\_stmt}}{\tm{if} \tm{EXPR} \tm{then} \nt{branch} \nt{else\_part}}
+\rl{37a}{\nt{else\_part}}{\tm{else} \nt{branch}}
+\rl{37b}{\nt{else\_part}}{\eps}
+\rl{38a}{\nt{branch}}{\nt{block}}
+\rl{38b}{\nt{branch}}{\nt{if\_stmt}}
+\rl{38c}{\nt{branch}}{\nt{simple}}
+\rl{39}{\nt{for\_stmt}}{\tm{for} \nt{for\_head} \tm{do} \nt{body}}
+\rl{40}{\nt{for\_head}}{\nt{gen} \nt{guards}}
+\rl{41}{\nt{for\_head}}{\tm{EOL} \tm{INDENT} \nt{gen} \tm{EOL} \nt{guards\_nl} \tm{DEDENT}}
+\rl{42}{\nt{gen}}{\tm{id} \tm{<-} \tm{EXPR} \nt{range\_tail}}
+\rl{43a}{\nt{range\_tail}}{\tm{to} \tm{EXPR} \nt{by\_opt}}
+\rl{43b}{\nt{range\_tail}}{\tm{until} \tm{EXPR}}
+\rl{44a}{\nt{by\_opt}}{\tm{by} \tm{EXPR}}
+\rl{44b}{\nt{by\_opt}}{\eps}
+\rl{45a}{\nt{guards}}{\tm{if} \tm{EXPR} \nt{guards}}
+\rl{45b}{\nt{guards}}{\eps}
+\rl{46a}{\nt{guards\_nl}}{\tm{if} \tm{EXPR} \tm{EOL} \nt{guards\_nl}}
+\rl{46b}{\nt{guards\_nl}}{\eps}
+\rl{47a}{\nt{body}}{\nt{block}}
+\rl{47b}{\nt{body}}{\nt{simple}}
+\rl{47c}{\nt{body}}{\nt{if\_stmt}}
+\rl{48a}{\nt{arg\_list}}{\nt{term} \nt{arg\_list\_tail}}
+\rl{48b}{\nt{arg\_list}}{\eps}
+\rl{49a}{\nt{arg\_list\_tail}}{\tm{,} \nt{arg\_list\_t}}
+\rl{49b}{\nt{arg\_list\_tail}}{\eps}
+\rl{50a}{\nt{arg\_list\_t}}{\nt{term} \nt{arg\_list\_tail}}
+\rl{50b}{\nt{arg\_list\_t}}{\eps}
+\rl{51a}{\nt{term}}{\tm{id}}
+\rl{51b}{\nt{term}}{\tm{int\_lit}}
+\rl{51c}{\nt{term}}{\tm{double\_lit}}
+\rl{51d}{\nt{term}}{\tm{string\_lit}}
+\rl{51e}{\nt{term}}{\tm{true}}
+\rl{51f}{\nt{term}}{\tm{false}}
+\rl{51g}{\nt{term}}{\tm{(} \tm{)}}
+\rl{51h}{\nt{term}}{\tm{-} \nt{num\_lit}}
+\rl{52}{\nt{if\_expr}}{\tm{if} \tm{EXPR} \tm{then} \nt{value\_branch} \tm{else} \nt{value\_branch}}
+\rl{53a}{\nt{value\_branch}}{\nt{block}}
+\rl{53b}{\nt{value\_branch}}{\nt{expr\_or\_call}}
+\rl{54a}{\nt{num\_lit}}{\tm{int\_lit}}
+\rl{54b}{\nt{num\_lit}}{\tm{double\_lit}}
+\end{multicols}
+\end{table}
+
+Miesta, kde sa parser nerozhoduje iba podľa LL tabuľky (tab.~\ref{tab:ll}):
+\begin{itemize}
+  \item Pravidlo 22b (\nt{end} $\to$ \eps) sa smie použiť iba vtedy, keď bol predchádzajúci
+        token DEDENT. Blok totiž končí tokenom DEDENT a za ním už EOL nie je.
+        Na to slúži príznak after\_dedent.
+  \item Vetva else môže byť až na ďalšom riadku za jednoriadkovou vetvou then.
+        Parser vtedy EOL prečíta a pozrie sa, či nasleduje else. V gramatike to pre
+        jednoduchosť nie je.
+  \item Vetva else patrí vždy k najbližšiemu if (v tabuľke pravidlo 37a).
+  \item Slová \uv{to}, \uv{until} a \uv{by} prichádzajú zo scannera ako identifikátory, parser ich
+        rozpozná podľa textu.
+  \item Koncová čiarka v zozname parametrov a argumentov je povolená, iba ak je pravá zátvorka až na
+        ďalšom riadku. Scanner v zátvorkách EOL nevydáva, preto sa porovnávajú čísla
+        riadkov oboch tokenov.
+  \item Tabuľka dovoľuje začať príkaz aj unárnym mínusom alebo negáciou. Jazyk to zakazuje
+        (logický riadok nesmie začínať operátorom), takže parser taký riadok rovno odmietne.
+\end{itemize}
+
+\newlength{\llcolw}
+\begin{table}[p]
+\centering
+\setcounter{table}{1}
+\caption{LL tabuľka. Stĺpec \textit{typ} zastupuje terminály Int, Double,
+String, Unit a Boolean (číslo 12 v ňom znamená v tomto poradí pravidlá 12a až 12e), stĺpec
+\textit{bin.~op.} binárne operátory + * / < <= > >= == != \&\& ||, ktoré majú
+rovnaké stĺpce. Terminály bodka, INDENT, then a <- nemajú v tabuľke žiadny záznam, preto
+ich stĺpce nie sú uvedené.}
+\label{tab:ll}
+% tabulka je na vysku: mensie pismo a rovnako siroke stlpce
+\fontsize{7}{8.4}\selectfont
+\setlength{\llcolw}{12.8pt}
+\setlength{\tabcolsep}{0.75pt}
+\setlength{\arrayrulewidth}{0.25pt}
+\renewcommand{\arraystretch}{1.3}
+\makebox[\textwidth][c]{\input{ll_tabulka.tex}}
+\end{table}
+% gramatika a LL tabulka pridu hned za aktualnu stranu, nie az na koniec dokumentu
+\afterpage{\clearpage}
+
+\subsection{Výrazy: precedenčná syntaktická analýza}
+\label{sec:expr}
+
+Výrazy vrátane pravdivostných spracúva expr\_parse v expr.c zdola nahor podľa
+precedenčnej tabuľky (tab.~\ref{tab:prec}). Riadok tabuľky je najvyšší terminál na
+zásobníku, stĺpec je vstupný token.
+
+\begin{table}[!htb]
+\centering
+\setcounter{table}{2}
+\caption{Precedenčná tabuľka. un je unárne mínus a negácia, rel sú operátory
+< <= > >=, eq sú == !=, $i$ je operand (literál alebo premenná),
+\$ je dno zásobníka a koniec výrazu. Prázdne políčko je syntaktická chyba.}
+\label{tab:prec}
+\small
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{c|ccccccccccc}
+          & un & * / & + - & rel & eq & \&\& & || & ( & ) & $i$ & \$ \\
+\hline
+un        & $<$ & $>$ & $>$ & $>$ & $>$ & $>$ & $>$ & $<$ & $>$ & $<$ & $>$ \\
+* /   & $<$ & $>$ & $>$ & $>$ & $>$ & $>$ & $>$ & $<$ & $>$ & $<$ & $>$ \\
++ -   & $<$ & $<$ & $>$ & $>$ & $>$ & $>$ & $>$ & $<$ & $>$ & $<$ & $>$ \\
+rel       & $<$ & $<$ & $<$ &     & $>$ & $>$ & $>$ & $<$ & $>$ & $<$ & $>$ \\
+eq        & $<$ & $<$ & $<$ & $<$ &     & $>$ & $>$ & $<$ & $>$ & $<$ & $>$ \\
+\&\&  & $<$ & $<$ & $<$ & $<$ & $<$ & $>$ & $>$ & $<$ & $>$ & $<$ & $>$ \\
+||    & $<$ & $<$ & $<$ & $<$ & $<$ & $<$ & $>$ & $<$ & $>$ & $<$ & $>$ \\
+(     & $<$ & $<$ & $<$ & $<$ & $<$ & $<$ & $<$ & $<$ & $=$ & $<$ &     \\
+)     &     & $>$ & $>$ & $>$ & $>$ & $>$ & $>$ &     & $>$ &     & $>$ \\
+$i$       &     & $>$ & $>$ & $>$ & $>$ & $>$ & $>$ &     & $>$ &     & $>$ \\
+\$             & $<$ & $<$ & $<$ & $<$ & $<$ & $<$ & $<$ & $<$ &     & $<$ &     \\
+\end{tabular}
+\end{table}
+
+Redukuje sa podľa pravidiel
+$E \to i$, \ $E \to (\,)$, \ $E \to (E)$, \ $E \to E\ \mathit{op}\ E$, \ $E \to -E$, \ $E \to\ !E$,
+kde $(\,)$ je literál typu Unit. Pri každej redukcii vznikne uzol AST, takže výsledkom
+analýzy je hotový podstrom výrazu.
+
+\begin{itemize}
+  \item Začiatok pravej strany pravidla (znak $<$) sa na zásobník nevkladá ako zvláštny
+        symbol, položka zásobníka má na to príznak handle.
+  \item Unárne a binárne mínus sa rozlišuje podľa toho, či pred ním bol operand alebo
+        pravá zátvorka. Vtedy je binárne, inak unárne.
+  \item Koniec výrazu (\$ na vstupe) je každý token, ktorý vo výraze pokračovať nemôže:
+        operand hneď za operandom, ľavá zátvorka za operandom, pravá zátvorka bez páru (počítajú sa otvorené
+        zátvorky) a všetky ostatné tokeny, napr. kľúčové slová then a do, koniec riadku či čiarka.
+  \item Relačné operátory a operátory rovnosti sa nedajú reťaziť ($a < b < c$), preto sú
+        v tabuľke na týchto miestach prázdne políčka.
+\end{itemize}
+
+\subsection{Abstraktný syntaktický strom}
+
+Uzol stromu (AstNode) má druh, číslo riadku, miesto na typ (inferred\_type) a
+zjednotenie (union) s údajmi podľa druhu. Druhov je 16: program, funkcia, parameter,
+blok, definícia premennej, priradenie, return, výraz na mieste príkazu, while,
+for, if, volanie funkcie, binárna a unárna operácia, literál a identifikátor.
+Zoznamy (funkcie programu, príkazy bloku, argumenty) sú dynamické polia ukazovateľov.
+
+Telo funkcie, vetvy alebo cyklu je buď blok, alebo priamo jeden príkaz či výraz. Uzol
+if je spoločný pre príkaz aj výraz. Strom vlastní svoje reťazce a celý sa uvoľňuje
+rekurzívne funkciou ast\_free.
+
+% --------------------------------------------------------- semanticka analyza
+\section{Semantická analýza a tabuľka symbolov}
+
+\subsection{Tabuľka s rozptýlenými položkami}
+
+Modul hashtable je všeobecná tabuľka s otvoreným adresovaním: kľúč je reťazec (tabuľka si
+drží vlastnú kópiu), hodnota je netypovaný ukazovateľ. Rozptyľovacia funkcia je
+\textit{djb2}~\cite{djb2}, index je jej hodnota modulo veľkosť poľa. Pri kolízii sa skúša
+nasledujúce políčko (krok 1, na konci poľa sa pokračuje od začiatku).
+
+Pole má na začiatku 16 políčok. Keby vložením zaplnenie prekročilo 70~\%, pole sa zdvojnásobí
+a všetky položky sa do neho vložia nanovo. Vďaka tomu je v poli vždy voľné políčko a
+hľadanie neexistujúceho kľúča skončí. Vloženie existujúceho kľúča prepíše hodnotu. Mazanie
+jednej položky tabuľka nemá, pretože ho prekladač nepotrebuje: premenné zanikajú naraz
+s celým rozsahom platnosti, a teda s celou tabuľkou.
+
+\subsection{Tabuľka symbolov}
+
+Modul symtable je abstraktný dátový typ, zvyšok prekladača nevidí, čo je vnútri.
+\begin{itemize}
+  \item \textbf{Funkcie} sú v jednej tabuľke (meno $\to$ FuncInfo): parametre, návratový
+        typ, či je to @main a či je vstavaná.
+  \item \textbf{Premenné} sú v zásobníku rozsahov platnosti. Každý rozsah má vlastnú tabuľku
+        (meno $\to$ VarInfo: typ a či sa dá meniť). Definícia ide vždy do najvnútornejšieho
+        rozsahu; rovnaké meno v tom istom rozsahu je chyba~4, vo vnorenom rozsahu zatieni
+        vonkajšiu premennú.
+  \item \textbf{Hľadanie} ide od najvnútornejšieho rozsahu smerom von a zastaví sa na rozsahu
+        označenom ako hranica funkcie. Dôvod je v kap.~\ref{sec:sem}: telo inej funkcie sa
+        niekedy kontroluje uprostred kontroly aktuálnej funkcie a nesmie vidieť jej premenné.
+  \item Záznamy VarInfo a FuncInfo sa uvoľnia až s celou tabuľkou symbolov, takže
+        ukazovatele na ne platia aj po zatvorení rozsahu.
+\end{itemize}
+
+\subsection{Semantické kontroly}
+\label{sec:sem}
+
+semantic\_analyze prechádza AST v týchto krokoch:
+\begin{enumerate}[itemsep=0.15em,topsep=0.2em,leftmargin=1.6em]
+  \item Do tabuľky zapíše vstavané funkcie. Parameter funkcií print a toStr má
+        zvláštny typ \uv{čokoľvek}.
+  \item Zapíše hlavičky všetkých funkcií programu. Vďaka tomu sa dá volať funkcia definovaná
+        až nižšie.
+  \item Skontroluje @main: práve jedna, bez parametrov, vracia Unit.
+  \item Prejde telá funkcií príkaz po príkaze.
+\end{enumerate}
+
+Každý blok, vetva aj telo cyklu má vlastný rozsah platnosti; funkcia má dva (parametre a
+telo), preto môže lokálna premenná zatieniť parameter. Typy vnútri výrazov (operátory,
+premenné, literály) zisťuje expr\_get\_type z expr.c. Všetko okolo nich kontroluje
+semantic.c: definície a priradenia, volania funkcií a ich argumenty, podmienky,
+return, cyklus for a if použitý ako hodnota. Hodnota typu Int sa dá
+použiť tam, kde sa čaká Double.
+
+\textbf{Návratový typ funkcie bez napísaného typu} sa odvodí z typu jej posledného príkazu.
+Ak sa taká funkcia volá skôr, než bola skontrolovaná, jej telo sa skontroluje okamžite,
+uprostred práce na volajúcej funkcii. Každá funkcia má preto stav (neskontrolovaná,
+rozpracovaná, hotová). Volanie rozpracovanej funkcie bez napísaného typu znamená rekurziu,
+z ktorej sa typ odvodiť nedá, a je to chyba~6.
+
+\textbf{Výstup pre generátor.} Do uzlov AST sa zapíše typ každého výrazu a podvýrazu,
+návratový typ pri volaní funkcie, typ hodnoty pri if a typ premennej pri definícii a
+priradení. Generátor podľa nich vie, kde treba previesť Int na Double.
+
+% --------------------------------------------------------------- generovanie
+\section{Generovanie kódu}
+
+Generátor prechádza AST rekurzívne a inštrukcie vypisuje priamo na stdout, žiadny
+medzikód si nedrží. Výrazy sa prekladajú na zásobníkové inštrukcie (PUSHS, ADDS,
+LTS, \dots): každý podvýraz nechá svoju hodnotu na dátovom zásobníku. Vďaka tomu
+netreba riešiť dočasné premenné.
+
+\begin{itemize}
+  \item \textbf{Premenné.} Každá definícia vo funkcii dostane vlastné meno LF@\%v0,
+        LF@\%v1, \dots\ podľa počítadla, takže zatienenie sa v cieľovom kóde nemusí
+        riešiť. Generátor najprv spočíta definície v tele funkcie a všetky DEFVAR vypíše
+        na jej začiatku. Premenná definovaná v cykle sa tak nedefinuje opakovane. Ktoré meno
+        je práve viditeľné, si generátor eviduje vo vlastnom zásobníku rozsahov.
+  \item \textbf{Volanie funkcie.} Argumenty sa vyhodnotia na dátový zásobník, až potom sa
+        vytvorí dočasný rámec a argumenty sa do neho presunú ako TF@\%arg1, TF@\%arg2,
+        \dots\ (vnorené volanie by inak rámec prepísalo). Volaná funkcia urobí PUSHFRAME,
+        výsledok zapíše do LF@\%retval a pred návratom POPFRAME; volajúci si ho
+        prečíta z TF@\%retval. Hodnota typu Unit je nil.
+  \item \textbf{Vstavané funkcie} sú napísané v IFJcode26 s rovnakou konvenciou volania a
+        vypíšu sa na začiatok každého programu, aj keď ich program nepoužije. Program začína
+        skokom na miesto, ktoré zavolá @main a skončí kódom 0.
+  \item \textbf{Typy.} Tam, kde sa stretne Int s Double (operandy, argument,
+        priradenie, návratová hodnota), sa vloží INT2FLOATS. Delenie sa podľa typu
+        prekladá na DIVS alebo IDIVS, spájanie reťazcov na CONCAT.
+  \item \textbf{Logické operátory} \&\& a || sa vyhodnocujú skrátene pomocou skoku.
+  \item \textbf{Riadiace štruktúry} sa prekladajú na návestia a podmienené skoky; návestia
+        sú číslované spoločným počítadlom. Príkaz if použitý ako výraz nechá hodnotu vykonanej
+        vetvy na zásobníku.
+  \item \textbf{Cyklus for.} Medze a krok sa vyhodnotia raz do troch skrytých lokálnych
+        premenných. Smer cyklu sa zisťuje až za behu podľa znamienka kroku a nulový krok
+        ukončí program chybou~40. Nesplnená stráž skočí na zvýšenie riadiacej premennej.
+\end{itemize}
+
+% -------------------------------------------------------------- obmedzenia
+\section{Čo prekladač nevie}
+\label{sec:nevie}
+
+\begin{itemize}
+  \item Rozšírenie FUNEXP nie je implementované. Volanie funkcie môže byť iba celý
+        príkaz alebo celá pravá strana (definície, priradenia, return, tela funkcie,
+        vetvy if), nie operand výrazu. Argumentom volania je iba premenná alebo literál.
+  \item Príkaz if ako výraz (CONTROL) funguje tiež len ako celá pravá strana, nie
+        v zátvorkách ani ako operand väčšieho výrazu. Na tom zrejme padá jeden test
+        CONTROL z pokusného odovzdania.
+  \item Krok cyklu for sa na nulu kontroluje iba za behu (chyba~40). Nulový krok
+        zapísaný literálom má byť chyba už pri preklade, to nekontrolujeme.
+  \item Dve chyby hlásime ako lexikálne (kód~1), hoci testy čakajú syntaktickú (kód~2):
+        samotný podčiarkovník namiesto identifikátora a málo odsadený pokračovací riadok
+        vnútri zátvoriek.
+  \item Jeden test BOOLTHEN z pokusného odovzdania končí syntaktickou chybou; ktorá
+        konštrukcia to je, sme z výpisu nezistili.
+\end{itemize}
+
+% -------------------------------------------------------------------- moduly
+\section{Moduly}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lp{13.2cm}@{}}
+\toprule
+scanner & Konečný automat nad stdin; get\_token vracia po jednom tokene
+               vrátane tokenov INDENT a DEDENT odvodených z odsadenia. \\
+dstring & Dynamický reťazec, ktorý sa pri zaplnení zdvojnásobí; scanner si v ňom skladá
+               text lexémy. \\
+stack   & Zásobník celých čísel; scanner v ňom drží úrovne odsadenia otvorených blokov. \\
+parser  & Rekurzívny zostup podľa LL gramatiky, stavia AST; v hlavičke je aj stav
+               analýzy zdieľaný s expr.c. \\
+expr.c  & Precedenčná analýza výrazov (expr\_parse) a typová kontrola výrazov
+               (expr\_get\_type); vlastnú hlavičku nemá, funkcie sú deklarované
+               v parser.h a semantic.h. \\
+Ast     & Uzly stromu programu, ich konštruktory, rekurzívne uvoľnenie a výpis stromu
+               na ladenie. \\
+hashtable & Všeobecná tabuľka s rozptýlenými položkami s otvoreným adresovaním (kľúč
+               reťazec, hodnota ukazovateľ), používa ju iba symtable. \\
+symtable & Tabuľka symbolov ako ADT: tabuľka funkcií a zásobník rozsahov platnosti
+               premenných. \\
+semantic & Semantické kontroly okrem typov vnútri výrazov, odvodenie návratových typov
+               a zápis typov do AST. \\
+generator & Prechod AST a výpis IFJcode26 vrátane vstavaných funkcií a vstupného bodu
+               programu. \\
+error.h & Návratové kódy prekladača ako pomenované konštanty. \\
+main.c  & Spúšťa fázy za sebou, pri prvej chybe končí jej kódom a uvoľní pamäť. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ------------------------------------------------------------------------ AI
+\section{Využitie prostriedkov AI}
+
+Využívali sme hlavne modely Claude. Na začiatku nám pomohol rozdeliť úlohy.
+Počas práce sme si ním nechávali vysvetliť funkcie prekladača a pomáhal nám pochopiť
+jeho jednotlivé časti. Pri častiach, ktorým sme nerozumeli, sme si nechali vytvoriť malé
+cvičné ukážky kódu a na nich sme sa učili, ako daná vec funguje. Okrem toho sme ho použili
+na vytvorenie lokálnych jednotkových testov a prípadne na opravu únikov pamäte.
+
+
+% ----------------------------------------------------------------- literatura
+\begin{thebibliography}{9}
+\small
+\setlength{\itemsep}{0.1em}
+\bibitem{zadanie} ONDRYÁŠ, Ondřej a Zbyněk KŘIVKA. \textit{Zadání projektu z předmětů IFJ
+  a IAL}. Brno: FIT VUT v Brně, 2026. Revízia z 8.~10.~2026.
+\bibitem{spec} ONDRYÁŠ, Ondřej a Zbyněk KŘIVKA. \textit{Specifikace jazyků IFJ26 a IFJcode26
+  (IFJ/IAL 2026/2027)}. Brno: FIT VUT v Brně, 2026. Revízia z 11.~10.~2026.
+\bibitem{ifj} \textit{Formální jazyky a překladače (IFJ)}: prednášky a materiály
+  v~e-learningu. Brno: FIT VUT v Brně, 2026. Rekurzívny zostup, LL tabuľka a precedenčná
+  syntaktická analýza.
+\bibitem{ial} \textit{Algoritmy (IAL)}: prednášky. Brno: FIT VUT v Brně, 2026. Tabuľka
+  s rozptýlenými položkami s implicitným zreťazením.
+\bibitem{djb2} YIGIT, Ozan. \textit{Hash Functions} [online]. York University. Funkcia
+  \textit{djb2}, autor Daniel J. Bernstein. Dostupné z:
+  \url{http://www.cse.yorku.ca/~oz/hash.html}
+\bibitem{commits} \textit{Conventional Commits 1.0.0} [online]. Dostupné z:
+  \url{https://www.conventionalcommits.org/}
+\end{thebibliography}
+
+\end{document}
